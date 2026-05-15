@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Weekly Progress</title>
+<link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="bar">
+    <div class="title">
+      <h1>Weekly Progress</h1>
+      <p id="week-label" class="muted"></p>
+    </div>
+    <div class="actions">
+      <button id="add-btn" class="ghost" title="New project">+ Project</button>
+      <button id="reset-btn" class="ghost subtle" title="Reset all weekly progress">Reset week</button>
+    </div>
+  </header>
+
+  <main id="projects" class="projects" aria-live="polite"></main>
+
+  <template id="project-tpl">
+    <article class="project" data-id="">
+      <div class="row">
+        <div class="meta">
+          <h2 class="name"></h2>
+          <p class="owner muted"></p>
+        </div>
+        <div class="numbers">
+          <span class="pct">0%</span>
+          <span class="muted small">this week</span>
+        </div>
+      </div>
+      <div class="track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+        <div class="fill"></div>
+        <div class="goal-marker" hidden></div>
+      </div>
+      <div class="row footer">
+        <div class="controls">
+          <button class="step minus" aria-label="Decrease by 5%">−5</button>
+          <button class="step plus" aria-label="Increase by 5%">+5</button>
+          <button class="step plus10" aria-label="Increase by 10%">+10</button>
+          <button class="step done" aria-label="Mark done">Done</button>
+        </div>
+        <div class="controls right">
+          <button class="edit subtle" aria-label="Edit project">Edit</button>
+          <button class="remove subtle" aria-label="Remove project">Remove</button>
+        </div>
+      </div>
+    </article>
+  </template>
+
+  <dialog id="project-dialog">
+    <form method="dialog" id="project-form">
+      <h3 id="dialog-title">New project</h3>
+      <label>
+        <span>Name</span>
+        <input name="name" required maxlength="60" autocomplete="off" />
+      </label>
+      <label>
+        <span>Owner <em class="muted">(optional)</em></span>
+        <input name="owner" maxlength="40" autocomplete="off" />
+      </label>
+      <label>
+        <span>Weekly goal %</span>
+        <input name="goal" type="number" min="10" max="100" step="5" value="100" />
+      </label>
+      <menu>
+        <button value="cancel" class="ghost subtle">Cancel</button>
+        <button value="save" id="save-btn">Save</button>
+      </menu>
+    </form>
+  </dialog>
+
+  <footer class="bar foot">
+    <p class="muted small" id="clock"></p>
+    <p class="muted small">Resets automatically every Monday · Data stays in this browser</p>
+  </footer>
+
+  <script src="app.js"></script>
+</body>
+</html>
