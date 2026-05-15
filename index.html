@@ -3,79 +3,230 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>Weekly Progress</title>
+<title>Studio · Project Progress</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" />
 <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
-  <header class="bar">
-    <div class="title">
-      <h1>Weekly Progress</h1>
-      <p id="week-label" class="muted"></p>
+  <header class="top">
+    <div class="brand">
+      <div class="dot" aria-hidden="true"></div>
+      <div>
+        <h1>Studio Progress</h1>
+        <p id="week-label" class="muted mono"></p>
+      </div>
     </div>
-    <div class="actions">
-      <button id="add-btn" class="ghost" title="New project">+ Project</button>
-      <button id="reset-btn" class="ghost subtle" title="Reset all weekly progress">Reset week</button>
+
+    <div id="stats" class="stats" aria-label="Portfolio summary"></div>
+
+    <div class="top-actions">
+      <button id="spotlight-btn" class="ghost" title="Cycle one project at a time, full screen">Spotlight</button>
+      <button id="add-btn" class="primary">+ Project</button>
+      <div class="menu-wrap">
+        <button id="menu-btn" class="ghost icon" aria-label="More">⋯</button>
+        <div id="menu" class="menu" hidden>
+          <button data-action="export">Export JSON</button>
+          <button data-action="import">Import JSON</button>
+          <button data-action="seed">Load demo data</button>
+          <button data-action="wipe" class="danger">Wipe everything</button>
+        </div>
+      </div>
     </div>
   </header>
 
-  <main id="projects" class="projects" aria-live="polite"></main>
+  <section class="controls-bar">
+    <div id="client-tabs" class="tabs" role="tablist" aria-label="Filter by client"></div>
+    <div class="filters">
+      <label class="select">
+        Sort
+        <select id="sort">
+          <option value="due">Due date</option>
+          <option value="health">Health</option>
+          <option value="progress">Progress</option>
+          <option value="updated">Recently updated</option>
+          <option value="name">Name</option>
+        </select>
+      </label>
+      <label class="select">
+        Status
+        <select id="status-filter">
+          <option value="active">Active</option>
+          <option value="all">All</option>
+          <option value="done">Done</option>
+          <option value="paused">Paused</option>
+        </select>
+      </label>
+    </div>
+  </section>
 
-  <template id="project-tpl">
-    <article class="project" data-id="">
-      <div class="row">
-        <div class="meta">
-          <h2 class="name"></h2>
-          <p class="owner muted"></p>
+  <main id="board" class="board" aria-live="polite"></main>
+
+  <!-- Project card template -->
+  <template id="card-tpl">
+    <article class="card" data-id="" tabindex="0">
+      <div class="card-head">
+        <div class="card-tags">
+          <span class="client-pill"></span>
+          <span class="priority-pill" hidden></span>
         </div>
-        <div class="numbers">
-          <span class="pct">0%</span>
-          <span class="muted small">this week</span>
-        </div>
-      </div>
-      <div class="track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
-        <div class="fill"></div>
-        <div class="goal-marker" hidden></div>
-      </div>
-      <div class="row footer">
-        <div class="controls">
-          <button class="step minus" aria-label="Decrease by 5%">−5</button>
-          <button class="step plus" aria-label="Increase by 5%">+5</button>
-          <button class="step plus10" aria-label="Increase by 10%">+10</button>
-          <button class="step done" aria-label="Mark done">Done</button>
-        </div>
-        <div class="controls right">
-          <button class="edit subtle" aria-label="Edit project">Edit</button>
-          <button class="remove subtle" aria-label="Remove project">Remove</button>
+        <div class="due">
+          <span class="due-num mono"></span>
+          <span class="due-label muted small"></span>
         </div>
       </div>
+      <h2 class="card-title"></h2>
+      <p class="card-sub muted small"></p>
+
+      <div class="progress">
+        <div class="track">
+          <div class="fill"></div>
+          <div class="pace-marker" title="Expected by today"></div>
+        </div>
+        <div class="progress-meta">
+          <span class="pct mono"></span>
+          <span class="delta mono muted small"></span>
+        </div>
+      </div>
+
+      <div class="phases" aria-label="Phases"></div>
+
+      <div class="note">
+        <p class="note-text"></p>
+        <p class="note-when muted small mono"></p>
+      </div>
+
+      <div class="card-actions">
+        <button class="quick-log" title="Log progress (L)">＋ Log</button>
+        <button class="open-detail" title="Open details (Enter)">Details</button>
+      </div>
+      <span class="health-rail" aria-hidden="true"></span>
     </article>
   </template>
 
-  <dialog id="project-dialog">
-    <form method="dialog" id="project-form">
-      <h3 id="dialog-title">New project</h3>
-      <label>
-        <span>Name</span>
-        <input name="name" required maxlength="60" autocomplete="off" />
-      </label>
-      <label>
-        <span>Owner <em class="muted">(optional)</em></span>
-        <input name="owner" maxlength="40" autocomplete="off" />
-      </label>
-      <label>
-        <span>Weekly goal %</span>
-        <input name="goal" type="number" min="10" max="100" step="5" value="100" />
-      </label>
-      <menu>
-        <button value="cancel" class="ghost subtle">Cancel</button>
-        <button value="save" id="save-btn">Save</button>
-      </menu>
+  <!-- Spotlight mode -->
+  <section id="spotlight" class="spotlight" hidden>
+    <button id="spotlight-close" class="ghost icon top-right" aria-label="Exit spotlight">✕</button>
+    <div class="spotlight-inner">
+      <p class="spot-client mono"></p>
+      <h2 class="spot-title"></h2>
+      <p class="spot-sub muted"></p>
+      <div class="spot-progress">
+        <div class="track big">
+          <div class="fill"></div>
+          <div class="pace-marker"></div>
+        </div>
+        <div class="spot-numbers">
+          <span class="spot-pct mono"></span>
+          <span class="spot-delta mono"></span>
+        </div>
+      </div>
+      <div class="spot-phases"></div>
+      <div class="spot-foot">
+        <div>
+          <p class="muted small">Due</p>
+          <p class="spot-due mono"></p>
+        </div>
+        <div>
+          <p class="muted small">Health</p>
+          <p class="spot-health mono"></p>
+        </div>
+        <div>
+          <p class="muted small">Owner</p>
+          <p class="spot-owner mono"></p>
+        </div>
+        <div class="spot-note-wrap">
+          <p class="muted small">Latest note</p>
+          <p class="spot-note"></p>
+        </div>
+      </div>
+    </div>
+    <div class="spot-progress-rail"><div id="spot-rail-fill"></div></div>
+  </section>
+
+  <!-- Project edit dialog -->
+  <dialog id="edit-dialog">
+    <form id="edit-form" method="dialog">
+      <header class="dlg-head">
+        <h3 id="edit-title">New project</h3>
+        <button value="cancel" class="ghost icon" type="submit" aria-label="Close">✕</button>
+      </header>
+      <div class="grid-2">
+        <label><span>Project name</span>
+          <input name="name" required maxlength="80" autocomplete="off" />
+        </label>
+        <label><span>Client</span>
+          <input name="client" maxlength="40" autocomplete="off" list="client-list" />
+          <datalist id="client-list"></datalist>
+        </label>
+        <label><span>Owner</span>
+          <input name="owner" maxlength="40" autocomplete="off" />
+        </label>
+        <label><span>Priority</span>
+          <select name="priority">
+            <option value="medium">Medium</option>
+            <option value="high">High</option>
+            <option value="low">Low</option>
+          </select>
+        </label>
+        <label><span>Start</span>
+          <input name="start" type="date" />
+        </label>
+        <label><span>Due</span>
+          <input name="due" type="date" />
+        </label>
+        <label><span>Status</span>
+          <select name="status">
+            <option value="active">Active</option>
+            <option value="paused">Paused</option>
+            <option value="done">Done</option>
+          </select>
+        </label>
+      </div>
+
+      <div class="phases-editor">
+        <div class="phases-head">
+          <h4>Phases</h4>
+          <button type="button" id="add-phase" class="ghost small">+ Add phase</button>
+        </div>
+        <p class="muted small">Weights are relative — overall progress is weighted across phases.</p>
+        <ul id="phase-list" class="phase-list"></ul>
+      </div>
+
+      <footer class="dlg-foot">
+        <button type="button" id="delete-btn" class="danger ghost" hidden>Delete project</button>
+        <div class="spacer"></div>
+        <button value="cancel" class="ghost">Cancel</button>
+        <button value="save" class="primary">Save</button>
+      </footer>
     </form>
   </dialog>
 
-  <footer class="bar foot">
-    <p class="muted small" id="clock"></p>
-    <p class="muted small">Resets automatically every Monday · Data stays in this browser</p>
+  <!-- Quick log dialog -->
+  <dialog id="log-dialog">
+    <form id="log-form" method="dialog">
+      <header class="dlg-head">
+        <h3 id="log-title">Log progress</h3>
+        <button value="cancel" class="ghost icon" type="submit" aria-label="Close">✕</button>
+      </header>
+      <div id="log-phases" class="log-phases"></div>
+      <label class="full"><span>Note <em class="muted">(optional)</em></span>
+        <textarea name="note" rows="2" maxlength="240" placeholder="What changed since last update?"></textarea>
+      </label>
+      <footer class="dlg-foot">
+        <div class="spacer"></div>
+        <button value="cancel" class="ghost">Cancel</button>
+        <button value="save" class="primary">Log update</button>
+      </footer>
+    </form>
+  </dialog>
+
+  <input id="import-file" type="file" accept="application/json" hidden />
+
+  <footer class="foot">
+    <p class="muted small mono" id="clock"></p>
+    <p class="muted small">Data stored locally · ⌘E export · ⌘N new · S spotlight · / focus search</p>
   </footer>
 
   <script src="app.js"></script>
