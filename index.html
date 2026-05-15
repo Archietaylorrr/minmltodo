@@ -6,8 +6,18 @@
 <title>Studio — Project Progress</title>
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter:wght@400;450;500;600&display=swap" />
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter:wght@400;450;500;600;700&display=swap" />
 <link rel="stylesheet" href="styles.css" />
+<script>
+  // Apply theme before paint to avoid flash
+  (function () {
+    try {
+      var t = localStorage.getItem("studio-theme");
+      if (!t) t = matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+      if (t === "dark") document.documentElement.classList.add("dark");
+    } catch (e) {}
+  })();
+</script>
 </head>
 <body>
   <div class="page">
@@ -45,10 +55,23 @@
             <option value="paused">Paused</option>
           </select>
         </label>
+        <button id="theme-btn" class="btn ghost icon" aria-label="Toggle theme" title="Toggle light / dark">
+          <svg class="ico ico-sun" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="4"/>
+            <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/>
+          </svg>
+          <svg class="ico ico-moon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>
+          </svg>
+        </button>
         <button id="spotlight-btn" class="btn ghost" title="Cycle one project at a time (S)">Spotlight</button>
         <button id="add-btn" class="btn solid">New project</button>
         <div class="menu-wrap">
-          <button id="menu-btn" class="btn ghost icon" aria-label="More">⋯</button>
+          <button id="menu-btn" class="btn ghost icon" aria-label="More">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true">
+              <circle cx="5" cy="12" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="19" cy="12" r="1.7"/>
+            </svg>
+          </button>
           <div id="menu" class="menu" hidden>
             <button data-action="export">Export JSON</button>
             <button data-action="import">Import JSON</button>
@@ -63,7 +86,7 @@
 
     <footer class="colophon">
       <p id="clock" class="mono small muted"></p>
-      <p class="small muted">Data stays on this device · <kbd>S</kbd> spotlight · <kbd>N</kbd> new · <kbd>↵</kbd> log progress · <kbd>E</kbd> edit details</p>
+      <p class="small muted">Data stays on this device · <kbd>S</kbd> spotlight · <kbd>N</kbd> new · <kbd>↵</kbd> open tasks · <kbd>E</kbd> edit details</p>
     </footer>
   </div>
 
@@ -85,13 +108,19 @@
         <p class="spot-delta mono"></p>
       </div>
 
-      <div class="spot-phases"></div>
+      <div class="spot-grid">
+        <section class="spot-upcoming">
+          <p class="spot-section-label">Upcoming</p>
+          <ul class="spot-task-list"></ul>
+        </section>
 
-      <dl class="spot-facts">
-        <div><dt>Due</dt><dd class="spot-due"></dd></div>
-        <div><dt>Health</dt><dd class="spot-health"></dd></div>
-        <div><dt>Owner</dt><dd class="spot-owner"></dd></div>
-      </dl>
+        <dl class="spot-facts">
+          <div><dt>Due</dt><dd class="spot-due"></dd></div>
+          <div><dt>Health</dt><dd class="spot-health"></dd></div>
+          <div><dt>Owner</dt><dd class="spot-owner"></dd></div>
+          <div><dt>Tasks</dt><dd class="spot-tasks-count"></dd></div>
+        </dl>
+      </div>
 
       <blockquote class="spot-note">
         <p></p>
@@ -103,7 +132,7 @@
     <div class="spot-index mono small muted"></div>
   </section>
 
-  <!-- Edit project -->
+  <!-- Edit project metadata -->
   <dialog id="edit-dialog">
     <form id="edit-form" method="dialog">
       <header class="dlg-head">
@@ -113,7 +142,7 @@
 
       <div class="dlg-body">
         <div class="grid-2">
-          <label><span>Project name</span>
+          <label class="full"><span>Project name</span>
             <input name="name" required maxlength="80" autocomplete="off" />
           </label>
           <label><span>Client</span>
@@ -123,6 +152,12 @@
           <label><span>Owner</span>
             <input name="owner" maxlength="40" autocomplete="off" />
           </label>
+          <label><span>Start</span>
+            <input name="start" type="date" />
+          </label>
+          <label><span>Due</span>
+            <input name="due" type="date" />
+          </label>
           <label><span>Priority</span>
             <select name="priority">
               <option value="medium">Medium</option>
@@ -130,13 +165,7 @@
               <option value="low">Low</option>
             </select>
           </label>
-          <label><span>Start</span>
-            <input name="start" type="date" />
-          </label>
-          <label><span>Due</span>
-            <input name="due" type="date" />
-          </label>
-          <label class="full"><span>Status</span>
+          <label><span>Status</span>
             <select name="status">
               <option value="active">Active</option>
               <option value="paused">Paused</option>
@@ -144,15 +173,7 @@
             </select>
           </label>
         </div>
-
-        <section class="phases-editor">
-          <header>
-            <h4>Phases</h4>
-            <button type="button" id="add-phase" class="btn ghost small">+ Add phase</button>
-          </header>
-          <p class="muted small">Weights are relative — overall progress is the weighted average.</p>
-          <ul id="phase-list" class="phase-list"></ul>
-        </section>
+        <p class="muted small dialog-hint">Tasks are managed from the project's tasks panel — click any project on the board.</p>
       </div>
 
       <footer class="dlg-foot">
@@ -164,26 +185,44 @@
     </form>
   </dialog>
 
-  <!-- Quick log -->
-  <dialog id="log-dialog">
-    <form id="log-form" method="dialog">
+  <!-- Tasks panel -->
+  <dialog id="tasks-dialog">
+    <form id="tasks-form" method="dialog">
       <header class="dlg-head">
-        <h3 id="log-title">Log progress</h3>
+        <div class="dlg-head-titles">
+          <h3 id="tasks-title">Tasks</h3>
+          <p id="tasks-meta" class="muted small mono"></p>
+        </div>
         <div class="dlg-head-actions">
-          <button type="button" id="log-to-edit" class="btn ghost small">Edit details</button>
+          <button type="button" id="tasks-to-edit" class="btn ghost small">Edit details</button>
           <button value="cancel" class="x" type="submit" aria-label="Close">×</button>
         </div>
       </header>
-      <div class="dlg-body">
-        <div id="log-phases" class="log-phases"></div>
-        <label class="full"><span>Note <em class="muted">(optional)</em></span>
-          <textarea name="note" rows="3" maxlength="240" placeholder="What changed since last update?"></textarea>
-        </label>
+
+      <div class="dlg-body tasks-body">
+        <ul id="task-list" class="task-list"></ul>
+
+        <div class="task-add">
+          <input id="task-add-input" type="text" placeholder="Add a task and press Enter…" maxlength="120" autocomplete="off" />
+        </div>
+
+        <section class="note-block">
+          <label class="full">
+            <span>Add a note <em class="muted">(optional)</em></span>
+            <textarea id="note-input" rows="2" maxlength="240" placeholder="What's the latest on this project?"></textarea>
+          </label>
+          <button type="button" id="note-add-btn" class="btn ghost small">Save note</button>
+        </section>
+
+        <section class="notes-history" id="notes-history" hidden>
+          <p class="history-label">Recent updates</p>
+          <ul id="notes-list" class="notes-list"></ul>
+        </section>
       </div>
+
       <footer class="dlg-foot">
         <div class="spacer"></div>
-        <button value="cancel" class="btn ghost">Cancel</button>
-        <button value="save" class="btn solid">Log update</button>
+        <button value="cancel" class="btn solid">Done</button>
       </footer>
     </form>
   </dialog>

@@ -1,32 +1,40 @@
 /* =============================================================================
-   Studio Progress — editorial dashboard for client projects
-   Vanilla JS, no build step. Data persists in localStorage.
+   Studio Progress — client project dashboard with task-based progress
    ============================================================================= */
 
-const STORAGE_KEY = "studio-progress:v2";
-const LEGACY_KEY  = "minml-todo:v1";
+const STORAGE_KEY  = "studio-progress:v3";
+const LEGACY_KEY_2 = "studio-progress:v2";
+const LEGACY_KEY_1 = "minml-todo:v1";
+const THEME_KEY    = "studio-theme";
 
-const DEFAULT_PHASES = [
-  { name: "Discovery",  weight: 10 },
-  { name: "Design",     weight: 25 },
-  { name: "Build",      weight: 40 },
-  { name: "Review",     weight: 15 },
-  { name: "Launch",     weight: 10 },
-];
-
+/* ----------------------------------------------------------------------------
+   Seed data — realistic agency tasks
+   -------------------------------------------------------------------------- */
 const SEED_PROJECTS = () => {
   const today = new Date();
   const inDays = (n) => isoDate(addDays(today, n));
-  const back = (n) => isoDate(addDays(today, -n));
-  const mkPhases = (vals) => DEFAULT_PHASES.map((p, i) => ({
-    id: cryptoId(), name: p.name, weight: p.weight, progress: vals[i] ?? 0,
+  const back   = (n) => isoDate(addDays(today, -n));
+  const mk = (items) => items.map(([title, done]) => ({
+    id: cryptoId(), title, done,
+    completedAt: done ? nowIso() : null,
   }));
   return [
     {
       id: cryptoId(), name: "Brand refresh & guidelines",
       client: "Northwind Coffee", owner: "Maya", priority: "high",
       status: "active", start: back(28), due: inDays(10),
-      phases: mkPhases([100, 100, 70, 0, 0]),
+      tasks: mk([
+        ["Stakeholder interviews", true],
+        ["Competitor audit", true],
+        ["Mood boards", true],
+        ["Logo concepts (3 directions)", true],
+        ["Logo refinement & sign-off", true],
+        ["Colour system", true],
+        ["Typography system", false],
+        ["Photography direction", false],
+        ["Brand guidelines doc", false],
+        ["Asset delivery", false],
+      ]),
       notes: [{ date: nowIso(), text: "Logos signed off; type system in review with client." }],
       history: {},
     },
@@ -34,15 +42,39 @@ const SEED_PROJECTS = () => {
       id: cryptoId(), name: "Marketing site rebuild",
       client: "Northwind Coffee", owner: "Sam", priority: "medium",
       status: "active", start: back(14), due: inDays(35),
-      phases: mkPhases([100, 60, 10, 0, 0]),
-      notes: [{ date: nowIso(), text: "IA approved. Hero and nav comps ready Wednesday." }],
+      tasks: mk([
+        ["IA & sitemap", true],
+        ["Content audit", true],
+        ["Wireframes", true],
+        ["Home page comp", false],
+        ["Product page comp", false],
+        ["About & team page", false],
+        ["Component library", false],
+        ["Frontend build", false],
+        ["CMS integration", false],
+        ["QA & launch", false],
+      ]),
+      notes: [{ date: nowIso(), text: "IA approved. Hero and nav comps land Wednesday." }],
       history: {},
     },
     {
       id: cryptoId(), name: "Annual report",
       client: "Helix Bio", owner: "Priya", priority: "high",
       status: "active", start: back(42), due: inDays(-2),
-      phases: mkPhases([100, 100, 90, 60, 30]),
+      tasks: mk([
+        ["Content gathering", true],
+        ["Editorial outline", true],
+        ["Cover concept", true],
+        ["Section layouts", true],
+        ["Data visualisations", true],
+        ["Photography commissions", true],
+        ["First print proof", true],
+        ["Client review round 1", true],
+        ["Print proof revisions", false],
+        ["Final print sign-off", false],
+        ["Digital edition build", false],
+        ["Distribution", false],
+      ]),
       notes: [{ date: nowIso(), text: "Print proofs delayed at vendor — pushing review to Thursday." }],
       history: {},
     },
@@ -50,7 +82,16 @@ const SEED_PROJECTS = () => {
       id: cryptoId(), name: "Mobile app onboarding",
       client: "Helix Bio", owner: "Jordan", priority: "medium",
       status: "active", start: back(7), due: inDays(21),
-      phases: mkPhases([100, 50, 0, 0, 0]),
+      tasks: mk([
+        ["User interviews", true],
+        ["Journey mapping", true],
+        ["Synthesis & insights", false],
+        ["Wireframes", false],
+        ["High-fidelity design", false],
+        ["Prototype", false],
+        ["Usability testing", false],
+        ["Engineering handoff", false],
+      ]),
       notes: [{ date: nowIso(), text: "User interviews wrapped. Synthesis Friday." }],
       history: {},
     },
@@ -58,7 +99,16 @@ const SEED_PROJECTS = () => {
       id: cryptoId(), name: "Q3 campaign creative",
       client: "Lumen Outdoor", owner: "Rae", priority: "low",
       status: "active", start: back(3), due: inDays(45),
-      phases: mkPhases([60, 10, 0, 0, 0]),
+      tasks: mk([
+        ["Brief alignment", true],
+        ["Key art exploration", false],
+        ["Tagline development", false],
+        ["Photoshoot planning", false],
+        ["Photoshoot", false],
+        ["Edits & retouching", false],
+        ["Channel adaptations", false],
+        ["Final delivery", false],
+      ]),
       notes: [],
       history: {},
     },
@@ -66,7 +116,16 @@ const SEED_PROJECTS = () => {
       id: cryptoId(), name: "Packaging — summer line",
       client: "Lumen Outdoor", owner: "Maya", priority: "medium",
       status: "paused", start: back(20), due: inDays(60),
-      phases: mkPhases([100, 40, 0, 0, 0]),
+      tasks: mk([
+        ["Range planning", true],
+        ["Structural design", true],
+        ["Surface concepts", false],
+        ["Material testing", false],
+        ["Print specs", false],
+        ["Supplier coordination", false],
+        ["Pre-production samples", false],
+        ["Production sign-off", false],
+      ]),
       notes: [{ date: nowIso(), text: "On hold pending client legal review of supplier change." }],
       history: {},
     },
@@ -74,32 +133,89 @@ const SEED_PROJECTS = () => {
 };
 
 /* ----------------------------------------------------------------------------
-   State
+   State + migration
    -------------------------------------------------------------------------- */
 let state = load() ?? {
   projects: SEED_PROJECTS(),
   filters: { client: "all", status: "active", sort: "due" },
 };
 
+migrate(state);
 let snapshotKey = currentWeekKey();
 captureWeeklySnapshot();
 persist();
 
+function migrate(s) {
+  for (const p of s.projects ?? []) {
+    p.notes ??= [];
+    p.history ??= {};
+    p.status ??= "active";
+    p.priority ??= "medium";
+    if (!Array.isArray(p.tasks)) {
+      // Convert legacy phases (with progress 0-100) to seed tasks
+      if (Array.isArray(p.phases) && p.phases.length) {
+        p.tasks = p.phases.map((ph) => ({
+          id: cryptoId(),
+          title: ph.name || "Task",
+          done: (ph.progress || 0) >= 100,
+          completedAt: (ph.progress || 0) >= 100 ? nowIso() : null,
+        }));
+      } else {
+        p.tasks = [];
+      }
+      delete p.phases;
+    }
+  }
+}
+
 /* ----------------------------------------------------------------------------
-   Computed
+   Theme
+   -------------------------------------------------------------------------- */
+function initTheme() {
+  // <script> block in the head has already applied .dark before paint
+  // if user has saved a preference. We just confirm the localStorage flag.
+  try {
+    const stored = localStorage.getItem(THEME_KEY);
+    if (!stored) {
+      const prefersDark = matchMedia("(prefers-color-scheme: dark)").matches;
+      document.documentElement.classList.toggle("dark", prefersDark);
+    }
+  } catch {}
+}
+
+function toggleTheme() {
+  const html = document.documentElement;
+  const nowDark = !html.classList.contains("dark");
+  html.classList.toggle("dark", nowDark);
+  try { localStorage.setItem(THEME_KEY, nowDark ? "dark" : "light"); } catch {}
+}
+
+/* ----------------------------------------------------------------------------
+   Computed helpers
    -------------------------------------------------------------------------- */
 function projectProgress(p) {
-  if (!p.phases?.length) return 0;
-  const totalW = p.phases.reduce((s, ph) => s + (ph.weight || 0), 0) || 1;
-  const weighted = p.phases.reduce((s, ph) => s + (ph.weight || 0) * clamp(ph.progress || 0, 0, 100), 0);
-  return Math.round(weighted / totalW);
+  if (!p.tasks?.length) return 0;
+  const done = p.tasks.filter((t) => t.done).length;
+  return Math.round((done / p.tasks.length) * 100);
+}
+
+function tasksDone(p) { return (p.tasks || []).filter((t) => t.done).length; }
+function tasksTotal(p) { return (p.tasks || []).length; }
+
+function nextTask(p) {
+  if (!p.tasks?.length) return null;
+  return p.tasks.find((t) => !t.done) ?? null;
+}
+
+function upcomingTasks(p, n) {
+  return (p.tasks || []).filter((t) => !t.done).slice(0, n);
 }
 
 function projectHealth(p) {
   if (p.status === "done") return "done";
   if (p.status === "paused") return "paused";
   const pct = projectProgress(p);
-  if (pct >= 100) return "done";
+  if (pct >= 100 && tasksTotal(p) > 0) return "done";
   const exp = expectedProgressPct(p);
   if (exp == null) return "ok";
   const daysLeft = daysUntil(p.due);
@@ -117,14 +233,6 @@ function expectedProgressPct(p) {
   if (!isFinite(start) || !isFinite(due) || due <= start) return null;
   const t = (Date.now() - start) / (due - start);
   return Math.round(clamp(t, 0, 1) * 100);
-}
-
-function activePhase(p) {
-  if (!p.phases?.length) return null;
-  const inProgress = p.phases.find((ph) => (ph.progress || 0) > 0 && (ph.progress || 0) < 100);
-  if (inProgress) return inProgress;
-  const firstUndone = p.phases.find((ph) => (ph.progress || 0) < 100);
-  return firstUndone ?? p.phases[p.phases.length - 1];
 }
 
 function daysUntil(dateStr) {
@@ -158,7 +266,7 @@ function healthLabel(h) {
 }
 
 /* ----------------------------------------------------------------------------
-   Render
+   Rendering
    -------------------------------------------------------------------------- */
 const $board    = document.getElementById("board");
 const $summary  = document.getElementById("summary");
@@ -278,7 +386,6 @@ function renderBoard() {
     return;
   }
 
-  // Group by client only when viewing all
   if (state.filters.client === "all") {
     const grouped = new Map();
     for (const p of visible) {
@@ -297,7 +404,8 @@ function renderBoard() {
 function renderGroup(client, projects, opts = {}) {
   const group = document.createElement("section");
   group.className = "group";
-  const avg = Math.round(projects.reduce((s, p) => s + projectProgress(p), 0) / projects.length);
+  const total = projects.reduce((s, p) => s + projectProgress(p), 0);
+  const avg = projects.length ? Math.round(total / projects.length) : 0;
 
   if (!opts.hideHead) {
     const head = document.createElement("div");
@@ -329,34 +437,36 @@ function renderRow(p) {
 
   const pct = projectProgress(p);
   const expected = expectedProgressPct(p);
-  const phase = activePhase(p);
   const note = lastNote(p);
   const delta = weekProgressDelta(p);
   const d = daysUntil(p.due);
+  const done = tasksDone(p), total = tasksTotal(p);
+  const next = nextTask(p);
 
-  // Sub line: owner · [phase chip] then note snippet on its own row
+  // Sub line: owner · "X of Y" · [next task chip]
   const parts = [];
   if (p.owner) parts.push(`<span class="owner">${escapeHtml(p.owner)}</span>`);
-  if (phase && p.status === "active") {
-    parts.push(`<span class="chip">${escapeHtml(phase.name)}</span>`);
-  } else if (p.status === "paused") {
+  if (total > 0) parts.push(`<span class="count">${done} of ${total}</span>`);
+  if (p.status === "paused") {
     parts.push(`<span class="chip">Paused</span>`);
   } else if (p.status === "done") {
     parts.push(`<span class="chip">Completed</span>`);
+  } else if (next) {
+    parts.push(`<span class="chip" title="${escapeAttr(next.title)}">${escapeHtml(truncate(next.title, 38))}</span>`);
+  } else if (total === 0) {
+    parts.push(`<span class="chip muted">No tasks yet</span>`);
   }
-  const noteSnip = note
-    ? `<span class="note-snip">“${escapeHtml(truncate(note.text, 80))}” · ${escapeHtml(relativeTime(note.date))}</span>`
-    : "";
 
+  const noteSnip = note
+    ? `<span class="note-snip">“${escapeHtml(truncate(note.text, 90))}” · ${escapeHtml(relativeTime(note.date))}</span>`
+    : "";
   const subHtml = parts.join('<span class="sep">·</span>') + noteSnip;
 
-  // Phase strip
-  const phasesHtml = (p.phases || []).map((ph) => {
-    const prog = clamp(ph.progress || 0, 0, 100);
-    return `<span class="phase-seg" style="flex:${ph.weight || 1}">
-              <i style="width:${prog}%"></i>
-            </span>`;
-  }).join("");
+  // Delta
+  let deltaHtml;
+  if (delta > 0)      deltaHtml = `<span class="delta up">+${delta}% this week</span>`;
+  else if (delta < 0) deltaHtml = `<span class="delta down">${delta}% this week</span>`;
+  else                deltaHtml = `<span class="delta">no change this week</span>`;
 
   // Due
   let dueClass = "", dueNum = "—", dueLabel = "no due";
@@ -366,12 +476,6 @@ function renderRow(p) {
     else { dueNum = `${d}d`; dueLabel = "to go"; if (d <= 7) dueClass = "soon"; }
   }
 
-  // Delta
-  let deltaHtml = "";
-  if (delta > 0) deltaHtml = `<span class="delta up mono">+${delta} this week</span>`;
-  else if (delta < 0) deltaHtml = `<span class="delta down mono">${delta} this week</span>`;
-  else deltaHtml = `<span class="delta mono">no change this week</span>`;
-
   row.innerHTML = `
     <span class="dot" aria-hidden="true"></span>
     <div class="head">
@@ -379,30 +483,28 @@ function renderRow(p) {
       <p class="sub">${subHtml}</p>
     </div>
     <div class="progress">
-      <div class="track">
+      <div class="track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}">
         <div class="fill" style="width:${pct}%"></div>
         ${expected != null && p.status === "active"
           ? `<span class="pace" style="left:${expected}%" title="Expected by today"></span>`
           : ""}
       </div>
-      <div class="phases" aria-label="Phases">${phasesHtml}</div>
       ${deltaHtml}
     </div>
     <div class="pct">${pct}<span class="unit">%</span></div>
     <div class="due ${dueClass}">${dueNum}<span class="label">${dueLabel}</span></div>
   `;
 
-  row.addEventListener("click", () => openLogDialog(p.id));
+  row.addEventListener("click", () => openTasksDialog(p.id));
   row.addEventListener("keydown", (e) => {
-    if (e.key === "Enter") { e.preventDefault(); openLogDialog(p.id); }
-    if (e.key.toLowerCase() === "e") { e.preventDefault(); openEditDialog(p.id); }
-    if (e.key.toLowerCase() === "l") { e.preventDefault(); openLogDialog(p.id); }
+    if (e.key === "Enter") { e.preventDefault(); openTasksDialog(p.id); }
+    else if (e.key.toLowerCase() === "e") { e.preventDefault(); openEditDialog(p.id); }
   });
   return row;
 }
 
 /* ----------------------------------------------------------------------------
-   Edit dialog
+   Edit dialog (project metadata)
    -------------------------------------------------------------------------- */
 const $editDlg = document.getElementById("edit-dialog");
 const $editForm = document.getElementById("edit-form");
@@ -423,40 +525,9 @@ function openEditDialog(id) {
   $editForm.due.value      = p?.due ?? "";
   $editForm.status.value   = p?.status ?? "active";
 
-  const phases = p?.phases ?? DEFAULT_PHASES.map((ph) => ({
-    id: cryptoId(), name: ph.name, weight: ph.weight, progress: 0,
-  }));
-  renderPhaseEditor(phases);
-
   $editDlg.showModal();
   setTimeout(() => $editForm.name.focus(), 0);
 }
-
-function renderPhaseEditor(phases) {
-  const list = document.getElementById("phase-list");
-  list.innerHTML = "";
-  for (const ph of phases) list.appendChild(buildPhaseRow(ph));
-}
-
-function buildPhaseRow(ph) {
-  const row = document.createElement("li");
-  row.className = "phase-row";
-  row.dataset.id = ph.id;
-  row.innerHTML = `
-    <input type="text" class="ph-name" value="${escapeAttr(ph.name)}" placeholder="Phase name" />
-    <input type="number" class="ph-weight" value="${ph.weight}" min="1" max="100" title="Weight" />
-    <input type="number" class="ph-progress" value="${ph.progress}" min="0" max="100" step="5" title="Progress %" />
-    <button type="button" class="rm" aria-label="Remove phase">×</button>
-  `;
-  row.querySelector(".rm").addEventListener("click", () => row.remove());
-  return row;
-}
-
-document.getElementById("add-phase").addEventListener("click", () => {
-  const row = buildPhaseRow({ id: cryptoId(), name: "", weight: 20, progress: 0 });
-  document.getElementById("phase-list").appendChild(row);
-  row.querySelector(".ph-name").focus();
-});
 
 $editForm.addEventListener("submit", (e) => {
   const action = e.submitter?.value;
@@ -464,14 +535,6 @@ $editForm.addEventListener("submit", (e) => {
 
   const name = $editForm.name.value.trim();
   if (!name) { e.preventDefault(); return; }
-
-  const phaseRows = [...document.querySelectorAll("#phase-list .phase-row")];
-  const phases = phaseRows.map((row) => ({
-    id: row.dataset.id,
-    name: row.querySelector(".ph-name").value.trim() || "Phase",
-    weight: clamp(parseInt(row.querySelector(".ph-weight").value, 10) || 1, 1, 100),
-    progress: clamp(parseInt(row.querySelector(".ph-progress").value, 10) || 0, 0, 100),
-  }));
 
   const data = {
     name,
@@ -481,14 +544,13 @@ $editForm.addEventListener("submit", (e) => {
     start: $editForm.start.value || null,
     due: $editForm.due.value || null,
     status: $editForm.status.value,
-    phases,
   };
 
   if (editingId) {
     const p = state.projects.find((x) => x.id === editingId);
     Object.assign(p, data);
   } else {
-    state.projects.push({ ...data, id: cryptoId(), notes: [], history: {} });
+    state.projects.push({ ...data, id: cryptoId(), tasks: [], notes: [], history: {} });
   }
   editingId = null;
   persist(); render();
@@ -506,71 +568,177 @@ document.getElementById("delete-btn").addEventListener("click", () => {
 });
 
 /* ----------------------------------------------------------------------------
-   Quick log dialog
+   Tasks dialog — primary interaction
    -------------------------------------------------------------------------- */
-const $logDlg = document.getElementById("log-dialog");
-const $logForm = document.getElementById("log-form");
-let loggingId = null;
+const $tasksDlg   = document.getElementById("tasks-dialog");
+const $tasksForm  = document.getElementById("tasks-form");
+const $taskList   = document.getElementById("task-list");
+const $taskAdd    = document.getElementById("task-add-input");
+const $tasksTitle = document.getElementById("tasks-title");
+const $tasksMeta  = document.getElementById("tasks-meta");
+const $noteInput  = document.getElementById("note-input");
+const $noteBtn    = document.getElementById("note-add-btn");
+const $notesHist  = document.getElementById("notes-history");
+const $notesList  = document.getElementById("notes-list");
+let tasksProjectId = null;
 
-function openLogDialog(id) {
+function openTasksDialog(id) {
   const p = state.projects.find((x) => x.id === id);
   if (!p) return;
-  loggingId = id;
-  document.getElementById("log-title").textContent = `Log progress — ${p.name}`;
-  const wrap = document.getElementById("log-phases");
-  wrap.innerHTML = "";
-  for (const ph of p.phases) {
-    const row = document.createElement("div");
-    row.className = "log-phase";
-    row.dataset.id = ph.id;
-    row.innerHTML = `
-      <span class="lp-name">${escapeHtml(ph.name)}</span>
-      <span class="lp-val"><span class="lp-cur">${ph.progress}</span>%</span>
-      <input type="range" min="0" max="100" step="5" value="${ph.progress}" />
-    `;
-    const cur = row.querySelector(".lp-cur");
-    row.querySelector("input").addEventListener("input", (e) => {
-      cur.textContent = e.target.value;
-    });
-    wrap.appendChild(row);
-  }
-  $logForm.note.value = "";
-  $logDlg.showModal();
-  setTimeout(() => wrap.querySelector("input[type=range]")?.focus(), 0);
+  tasksProjectId = id;
+  $tasksTitle.textContent = p.name;
+  refreshTasksMeta();
+  renderTaskList();
+  renderNotesHistory();
+  $noteInput.value = "";
+  $tasksDlg.showModal();
+  setTimeout(() => $taskAdd.focus(), 0);
 }
 
-document.getElementById("log-to-edit").addEventListener("click", () => {
-  const id = loggingId;
-  $logDlg.close();
-  loggingId = null;
+function refreshTasksMeta() {
+  const p = currentTaskProject();
+  if (!p) return;
+  const done = tasksDone(p), total = tasksTotal(p);
+  const pct = projectProgress(p);
+  $tasksMeta.textContent = total
+    ? `${done} of ${total} · ${pct}%`
+    : "No tasks yet";
+}
+
+function currentTaskProject() {
+  return state.projects.find((x) => x.id === tasksProjectId);
+}
+
+function renderTaskList() {
+  const p = currentTaskProject();
+  if (!p) return;
+  $taskList.innerHTML = "";
+  if (!p.tasks.length) {
+    const empty = document.createElement("li");
+    empty.className = "task-empty";
+    empty.textContent = "Add the first task to start tracking progress.";
+    $taskList.appendChild(empty);
+    return;
+  }
+  for (const t of p.tasks) {
+    $taskList.appendChild(renderTaskItem(t, p));
+  }
+}
+
+function renderTaskItem(t, p) {
+  const li = document.createElement("li");
+  li.className = "task" + (t.done ? " done" : "");
+  li.dataset.id = t.id;
+  li.innerHTML = `
+    <input type="checkbox" ${t.done ? "checked" : ""} aria-label="Toggle complete" />
+    <input type="text" class="task-title-input" value="${escapeAttr(t.title)}" maxlength="120" />
+    <button type="button" class="task-del" aria-label="Remove task">×</button>
+  `;
+
+  const cb = li.querySelector('input[type="checkbox"]');
+  cb.addEventListener("change", () => {
+    t.done = cb.checked;
+    t.completedAt = cb.checked ? nowIso() : null;
+    li.classList.toggle("done", cb.checked);
+    autoStatusFromTasks(p);
+    refreshTasksMeta();
+    persist();
+    renderBoard();
+    renderSummary();
+  });
+
+  const ti = li.querySelector(".task-title-input");
+  const commit = () => {
+    const v = ti.value.trim();
+    if (!v) {
+      // Empty title → remove task
+      p.tasks = p.tasks.filter((x) => x.id !== t.id);
+      persist(); renderTaskList(); refreshTasksMeta(); renderBoard();
+      return;
+    }
+    if (v !== t.title) {
+      t.title = v;
+      persist(); renderBoard();
+    }
+  };
+  ti.addEventListener("blur", commit);
+  ti.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") { e.preventDefault(); ti.blur(); $taskAdd.focus(); }
+    else if (e.key === "Escape") { ti.value = t.title; ti.blur(); }
+  });
+
+  li.querySelector(".task-del").addEventListener("click", () => {
+    p.tasks = p.tasks.filter((x) => x.id !== t.id);
+    persist(); renderTaskList(); refreshTasksMeta(); renderBoard(); renderSummary();
+  });
+
+  return li;
+}
+
+function autoStatusFromTasks(p) {
+  const pct = projectProgress(p);
+  if (pct >= 100 && p.tasks.length > 0 && p.status === "active") p.status = "done";
+  else if (pct < 100 && p.status === "done") p.status = "active";
+}
+
+$taskAdd.addEventListener("keydown", (e) => {
+  if (e.key !== "Enter") return;
+  e.preventDefault();
+  const title = $taskAdd.value.trim();
+  if (!title) return;
+  const p = currentTaskProject();
+  if (!p) return;
+  p.tasks.push({ id: cryptoId(), title, done: false, completedAt: null });
+  $taskAdd.value = "";
+  autoStatusFromTasks(p);
+  persist();
+  renderTaskList();
+  refreshTasksMeta();
+  renderBoard();
+  renderSummary();
+  // Keep focus on input so we can add another rapidly
+  $taskAdd.focus();
+});
+
+$noteBtn.addEventListener("click", () => {
+  const text = $noteInput.value.trim();
+  if (!text) return;
+  const p = currentTaskProject();
+  if (!p) return;
+  p.notes = p.notes || [];
+  p.notes.push({ date: nowIso(), text });
+  $noteInput.value = "";
+  persist();
+  renderNotesHistory();
+  renderBoard();
+});
+
+function renderNotesHistory() {
+  const p = currentTaskProject();
+  if (!p) return;
+  const notes = [...(p.notes || [])].reverse();
+  if (!notes.length) { $notesHist.hidden = true; return; }
+  $notesHist.hidden = false;
+  $notesList.innerHTML = "";
+  for (const n of notes.slice(0, 8)) {
+    const li = document.createElement("li");
+    li.innerHTML = `
+      <p class="nt-text">${escapeHtml(n.text)}</p>
+      <span class="nt-when">${escapeHtml(relativeTime(n.date))}</span>
+    `;
+    $notesList.appendChild(li);
+  }
+}
+
+document.getElementById("tasks-to-edit").addEventListener("click", () => {
+  const id = tasksProjectId;
+  $tasksDlg.close();
+  tasksProjectId = null;
   if (id) openEditDialog(id);
 });
 
-$logForm.addEventListener("submit", (e) => {
-  const action = e.submitter?.value;
-  if (action !== "save") { loggingId = null; return; }
-  if (!loggingId) return;
-  const p = state.projects.find((x) => x.id === loggingId);
-  if (!p) return;
-
-  const rows = [...document.querySelectorAll("#log-phases .log-phase")];
-  for (const row of rows) {
-    const ph = p.phases.find((x) => x.id === row.dataset.id);
-    if (!ph) continue;
-    ph.progress = clamp(parseInt(row.querySelector("input").value, 10) || 0, 0, 100);
-  }
-
-  const noteText = $logForm.note.value.trim();
-  if (noteText) {
-    p.notes = p.notes || [];
-    p.notes.push({ date: nowIso(), text: noteText });
-  }
-
-  if (projectProgress(p) >= 100 && p.status === "active") p.status = "done";
-  else if (p.status === "done" && projectProgress(p) < 100) p.status = "active";
-
-  loggingId = null;
-  persist(); render();
+$tasksDlg.addEventListener("close", () => {
+  tasksProjectId = null;
 });
 
 /* ----------------------------------------------------------------------------
@@ -640,10 +808,12 @@ function renderSpotlight() {
   $spot.querySelector(".spot-client").textContent = (p.client || "Internal").toUpperCase();
   $spot.querySelector(".spot-title").textContent = p.name;
 
-  const phase = activePhase(p);
+  const next = nextTask(p);
   const subBits = [];
   if (p.owner) subBits.push(p.owner);
-  if (phase) subBits.push(`${phase.name} phase`);
+  if (next) subBits.push(`Next: ${next.title}`);
+  else if (tasksTotal(p) === 0) subBits.push("No tasks yet");
+  else subBits.push("All tasks complete");
   $spot.querySelector(".spot-sub").textContent = subBits.join(" · ");
 
   const pct = projectProgress(p);
@@ -662,24 +832,30 @@ function renderSpotlight() {
   const delta = weekProgressDelta(p);
   const dEl = $spot.querySelector(".spot-delta");
   dEl.className = "spot-delta mono";
-  if (delta > 0)      { dEl.textContent = `+${delta} this week`; dEl.classList.add("up"); }
-  else if (delta < 0) { dEl.textContent = `${delta} this week`;  dEl.classList.add("down"); }
+  if (delta > 0)      { dEl.textContent = `+${delta}% this week`; dEl.classList.add("up"); }
+  else if (delta < 0) { dEl.textContent = `${delta}% this week`;  dEl.classList.add("down"); }
   else                { dEl.textContent = "no change this week"; }
 
-  const phasesWrap = $spot.querySelector(".spot-phases");
-  phasesWrap.innerHTML = "";
-  for (const ph of p.phases) {
-    const prog = clamp(ph.progress || 0, 0, 100);
-    const el = document.createElement("div");
-    el.className = "spot-phase" + (prog >= 100 ? " done" : "");
-    el.innerHTML = `
-      <p class="nm">${escapeHtml(ph.name)}</p>
-      <p class="vl">${prog}%</p>
-      <div class="bar"><i style="width:${prog}%"></i></div>
-    `;
-    phasesWrap.appendChild(el);
+  // Upcoming tasks
+  const list = $spot.querySelector(".spot-task-list");
+  list.innerHTML = "";
+  const up = upcomingTasks(p, 5);
+  if (up.length === 0) {
+    const li = document.createElement("li");
+    li.className = "empty";
+    li.textContent = tasksTotal(p) === 0
+      ? "No tasks logged for this project yet."
+      : "Every task complete.";
+    list.appendChild(li);
+  } else {
+    for (const t of up) {
+      const li = document.createElement("li");
+      li.textContent = t.title;
+      list.appendChild(li);
+    }
   }
 
+  // Facts
   const d = daysUntil(p.due);
   const dueText = p.due
     ? (d < 0 ? `${Math.abs(d)} days overdue` : d === 0 ? "Today" : `in ${d} days`)
@@ -687,6 +863,8 @@ function renderSpotlight() {
   $spot.querySelector(".spot-due").textContent = dueText;
   $spot.querySelector(".spot-health").textContent = healthLabel(projectHealth(p));
   $spot.querySelector(".spot-owner").textContent = p.owner || "—";
+  $spot.querySelector(".spot-tasks-count").textContent =
+    tasksTotal(p) ? `${tasksDone(p)} of ${tasksTotal(p)}` : "—";
 
   const note = lastNote(p);
   const noteP = $spot.querySelector(".spot-note p");
@@ -709,6 +887,7 @@ function renderSpotlight() {
 document.getElementById("add-btn").addEventListener("click", () => openEditDialog(null));
 document.getElementById("spotlight-btn").addEventListener("click", openSpotlight);
 document.getElementById("spotlight-close").addEventListener("click", closeSpotlight);
+document.getElementById("theme-btn").addEventListener("click", toggleTheme);
 
 document.getElementById("sort").addEventListener("change", (e) => {
   state.filters.sort = e.target.value;
@@ -757,6 +936,7 @@ document.getElementById("import-file").addEventListener("change", async (e) => {
     const data = JSON.parse(text);
     if (!Array.isArray(data.projects)) throw new Error("missing projects array");
     state = { projects: data.projects, filters: state.filters };
+    migrate(state);
     persist(); render();
   } catch (err) {
     alert("Couldn't read that file: " + err.message);
@@ -777,13 +957,14 @@ function exportJson() {
 
 // Keyboard
 document.addEventListener("keydown", (e) => {
-  const inField = ["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement?.tagName);
+  const tag = document.activeElement?.tagName;
+  const inField = tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT";
   if (e.key === "Escape" && !$spot.hidden) { closeSpotlight(); return; }
   if (inField) return;
   const k = e.key.toLowerCase();
   if (k === "s") { if ($spot.hidden) openSpotlight(); else closeSpotlight(); }
-  if (k === "n" && !$editDlg.open) { e.preventDefault(); openEditDialog(null); }
-  if ((e.metaKey || e.ctrlKey) && k === "e") { e.preventDefault(); exportJson(); }
+  else if (k === "n" && !$editDlg.open && !$tasksDlg.open) { e.preventDefault(); openEditDialog(null); }
+  else if ((e.metaKey || e.ctrlKey) && k === "e") { e.preventDefault(); exportJson(); }
 });
 
 /* ----------------------------------------------------------------------------
@@ -826,14 +1007,21 @@ function load() {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (raw) return JSON.parse(raw);
-    const legacy = localStorage.getItem(LEGACY_KEY);
-    if (legacy) {
-      const old = JSON.parse(legacy);
+    const v2 = localStorage.getItem(LEGACY_KEY_2);
+    if (v2) return JSON.parse(v2);
+    const v1 = localStorage.getItem(LEGACY_KEY_1);
+    if (v1) {
+      const old = JSON.parse(v1);
       const projects = (old.projects || []).map((p) => ({
         id: p.id, name: p.name, client: "Imported", owner: p.owner ?? "",
         priority: "medium", status: "active",
         start: null, due: null,
-        phases: [{ id: cryptoId(), name: "Progress", weight: 100, progress: p.progress ?? 0 }],
+        tasks: [{
+          id: cryptoId(),
+          title: "Imported progress",
+          done: (p.progress ?? 0) >= 100,
+          completedAt: (p.progress ?? 0) >= 100 ? nowIso() : null,
+        }],
         notes: [], history: {},
       }));
       return { projects, filters: { client: "all", status: "active", sort: "due" } };
@@ -900,5 +1088,6 @@ function escapeAttr(s) { return escapeHtml(s); }
 /* ----------------------------------------------------------------------------
    Boot
    -------------------------------------------------------------------------- */
+initTheme();
 render();
 startClock();
