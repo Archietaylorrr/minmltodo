@@ -3,231 +3,189 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>Studio · Project Progress</title>
+<title>Studio — Project Progress</title>
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" />
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter:wght@400;450;500;600&display=swap" />
 <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
-  <header class="top">
-    <div class="brand">
-      <div class="dot" aria-hidden="true"></div>
-      <div>
-        <h1>Studio Progress</h1>
-        <p id="week-label" class="muted mono"></p>
+  <div class="page">
+
+    <header class="masthead">
+      <div class="masthead-left">
+        <p class="kicker">Studio</p>
+        <h1 class="display">Weekly progress</h1>
+        <p id="week-label" class="lede"></p>
       </div>
-    </div>
+      <div class="masthead-right">
+        <div class="summary" id="summary"></div>
+      </div>
+    </header>
 
-    <div id="stats" class="stats" aria-label="Portfolio summary"></div>
-
-    <div class="top-actions">
-      <button id="spotlight-btn" class="ghost" title="Cycle one project at a time, full screen">Spotlight</button>
-      <button id="add-btn" class="primary">+ Project</button>
-      <div class="menu-wrap">
-        <button id="menu-btn" class="ghost icon" aria-label="More">⋯</button>
-        <div id="menu" class="menu" hidden>
-          <button data-action="export">Export JSON</button>
-          <button data-action="import">Import JSON</button>
-          <button data-action="seed">Load demo data</button>
-          <button data-action="wipe" class="danger">Wipe everything</button>
+    <div class="toolbar">
+      <nav id="client-nav" class="client-nav" aria-label="Clients"></nav>
+      <div class="toolbar-right">
+        <label class="field">
+          <span>Sort</span>
+          <select id="sort">
+            <option value="due">Due date</option>
+            <option value="health">Health</option>
+            <option value="progress">Progress</option>
+            <option value="updated">Recently updated</option>
+            <option value="name">Name</option>
+          </select>
+        </label>
+        <label class="field">
+          <span>Showing</span>
+          <select id="status-filter">
+            <option value="active">Active</option>
+            <option value="all">All</option>
+            <option value="done">Done</option>
+            <option value="paused">Paused</option>
+          </select>
+        </label>
+        <button id="spotlight-btn" class="btn ghost" title="Cycle one project at a time (S)">Spotlight</button>
+        <button id="add-btn" class="btn solid">New project</button>
+        <div class="menu-wrap">
+          <button id="menu-btn" class="btn ghost icon" aria-label="More">⋯</button>
+          <div id="menu" class="menu" hidden>
+            <button data-action="export">Export JSON</button>
+            <button data-action="import">Import JSON</button>
+            <button data-action="seed">Load demo data</button>
+            <button data-action="wipe" class="danger">Wipe everything</button>
+          </div>
         </div>
       </div>
     </div>
-  </header>
 
-  <section class="controls-bar">
-    <div id="client-tabs" class="tabs" role="tablist" aria-label="Filter by client"></div>
-    <div class="filters">
-      <label class="select">
-        Sort
-        <select id="sort">
-          <option value="due">Due date</option>
-          <option value="health">Health</option>
-          <option value="progress">Progress</option>
-          <option value="updated">Recently updated</option>
-          <option value="name">Name</option>
-        </select>
-      </label>
-      <label class="select">
-        Status
-        <select id="status-filter">
-          <option value="active">Active</option>
-          <option value="all">All</option>
-          <option value="done">Done</option>
-          <option value="paused">Paused</option>
-        </select>
-      </label>
-    </div>
-  </section>
+    <main id="board" class="board" aria-live="polite"></main>
 
-  <main id="board" class="board" aria-live="polite"></main>
+    <footer class="colophon">
+      <p id="clock" class="mono small muted"></p>
+      <p class="small muted">Data stays on this device · <kbd>S</kbd> spotlight · <kbd>N</kbd> new · <kbd>L</kbd> log on focused row</p>
+    </footer>
+  </div>
 
-  <!-- Project card template -->
-  <template id="card-tpl">
-    <article class="card" data-id="" tabindex="0">
-      <div class="card-head">
-        <div class="card-tags">
-          <span class="client-pill"></span>
-          <span class="priority-pill" hidden></span>
-        </div>
-        <div class="due">
-          <span class="due-num mono"></span>
-          <span class="due-label muted small"></span>
-        </div>
-      </div>
-      <h2 class="card-title"></h2>
-      <p class="card-sub muted small"></p>
+  <!-- Spotlight -->
+  <section id="spotlight" class="spot" hidden>
+    <button id="spotlight-close" class="spot-close" aria-label="Exit">Close</button>
 
-      <div class="progress">
-        <div class="track">
-          <div class="fill"></div>
-          <div class="pace-marker" title="Expected by today"></div>
+    <div class="spot-inner">
+      <p class="spot-client"></p>
+      <h2 class="spot-title display"></h2>
+      <p class="spot-sub"></p>
+
+      <div class="spot-figure">
+        <div class="spot-num mono"></div>
+        <div class="spot-track">
+          <div class="spot-fill"></div>
+          <div class="spot-pace"></div>
         </div>
-        <div class="progress-meta">
-          <span class="pct mono"></span>
-          <span class="delta mono muted small"></span>
-        </div>
+        <p class="spot-delta mono"></p>
       </div>
 
-      <div class="phases" aria-label="Phases"></div>
-
-      <div class="note">
-        <p class="note-text"></p>
-        <p class="note-when muted small mono"></p>
-      </div>
-
-      <div class="card-actions">
-        <button class="quick-log" title="Log progress (L)">＋ Log</button>
-        <button class="open-detail" title="Open details (Enter)">Details</button>
-      </div>
-      <span class="health-rail" aria-hidden="true"></span>
-    </article>
-  </template>
-
-  <!-- Spotlight mode -->
-  <section id="spotlight" class="spotlight" hidden>
-    <button id="spotlight-close" class="ghost icon top-right" aria-label="Exit spotlight">✕</button>
-    <div class="spotlight-inner">
-      <p class="spot-client mono"></p>
-      <h2 class="spot-title"></h2>
-      <p class="spot-sub muted"></p>
-      <div class="spot-progress">
-        <div class="track big">
-          <div class="fill"></div>
-          <div class="pace-marker"></div>
-        </div>
-        <div class="spot-numbers">
-          <span class="spot-pct mono"></span>
-          <span class="spot-delta mono"></span>
-        </div>
-      </div>
       <div class="spot-phases"></div>
-      <div class="spot-foot">
-        <div>
-          <p class="muted small">Due</p>
-          <p class="spot-due mono"></p>
-        </div>
-        <div>
-          <p class="muted small">Health</p>
-          <p class="spot-health mono"></p>
-        </div>
-        <div>
-          <p class="muted small">Owner</p>
-          <p class="spot-owner mono"></p>
-        </div>
-        <div class="spot-note-wrap">
-          <p class="muted small">Latest note</p>
-          <p class="spot-note"></p>
-        </div>
-      </div>
+
+      <dl class="spot-facts">
+        <div><dt>Due</dt><dd class="spot-due"></dd></div>
+        <div><dt>Health</dt><dd class="spot-health"></dd></div>
+        <div><dt>Owner</dt><dd class="spot-owner"></dd></div>
+      </dl>
+
+      <blockquote class="spot-note">
+        <p></p>
+        <cite class="muted small mono"></cite>
+      </blockquote>
     </div>
-    <div class="spot-progress-rail"><div id="spot-rail-fill"></div></div>
+
+    <div class="spot-rail"><i id="spot-rail-fill"></i></div>
+    <div class="spot-index mono small muted"></div>
   </section>
 
-  <!-- Project edit dialog -->
+  <!-- Edit project -->
   <dialog id="edit-dialog">
     <form id="edit-form" method="dialog">
       <header class="dlg-head">
         <h3 id="edit-title">New project</h3>
-        <button value="cancel" class="ghost icon" type="submit" aria-label="Close">✕</button>
+        <button value="cancel" class="x" type="submit" aria-label="Close">×</button>
       </header>
-      <div class="grid-2">
-        <label><span>Project name</span>
-          <input name="name" required maxlength="80" autocomplete="off" />
-        </label>
-        <label><span>Client</span>
-          <input name="client" maxlength="40" autocomplete="off" list="client-list" />
-          <datalist id="client-list"></datalist>
-        </label>
-        <label><span>Owner</span>
-          <input name="owner" maxlength="40" autocomplete="off" />
-        </label>
-        <label><span>Priority</span>
-          <select name="priority">
-            <option value="medium">Medium</option>
-            <option value="high">High</option>
-            <option value="low">Low</option>
-          </select>
-        </label>
-        <label><span>Start</span>
-          <input name="start" type="date" />
-        </label>
-        <label><span>Due</span>
-          <input name="due" type="date" />
-        </label>
-        <label><span>Status</span>
-          <select name="status">
-            <option value="active">Active</option>
-            <option value="paused">Paused</option>
-            <option value="done">Done</option>
-          </select>
-        </label>
-      </div>
 
-      <div class="phases-editor">
-        <div class="phases-head">
-          <h4>Phases</h4>
-          <button type="button" id="add-phase" class="ghost small">+ Add phase</button>
+      <div class="dlg-body">
+        <div class="grid-2">
+          <label><span>Project name</span>
+            <input name="name" required maxlength="80" autocomplete="off" />
+          </label>
+          <label><span>Client</span>
+            <input name="client" maxlength="40" autocomplete="off" list="client-list" />
+            <datalist id="client-list"></datalist>
+          </label>
+          <label><span>Owner</span>
+            <input name="owner" maxlength="40" autocomplete="off" />
+          </label>
+          <label><span>Priority</span>
+            <select name="priority">
+              <option value="medium">Medium</option>
+              <option value="high">High</option>
+              <option value="low">Low</option>
+            </select>
+          </label>
+          <label><span>Start</span>
+            <input name="start" type="date" />
+          </label>
+          <label><span>Due</span>
+            <input name="due" type="date" />
+          </label>
+          <label class="full"><span>Status</span>
+            <select name="status">
+              <option value="active">Active</option>
+              <option value="paused">Paused</option>
+              <option value="done">Done</option>
+            </select>
+          </label>
         </div>
-        <p class="muted small">Weights are relative — overall progress is weighted across phases.</p>
-        <ul id="phase-list" class="phase-list"></ul>
+
+        <section class="phases-editor">
+          <header>
+            <h4>Phases</h4>
+            <button type="button" id="add-phase" class="btn ghost small">+ Add phase</button>
+          </header>
+          <p class="muted small">Weights are relative — overall progress is the weighted average.</p>
+          <ul id="phase-list" class="phase-list"></ul>
+        </section>
       </div>
 
       <footer class="dlg-foot">
-        <button type="button" id="delete-btn" class="danger ghost" hidden>Delete project</button>
+        <button type="button" id="delete-btn" class="btn ghost danger" hidden>Delete project</button>
         <div class="spacer"></div>
-        <button value="cancel" class="ghost">Cancel</button>
-        <button value="save" class="primary">Save</button>
+        <button value="cancel" class="btn ghost">Cancel</button>
+        <button value="save" class="btn solid">Save</button>
       </footer>
     </form>
   </dialog>
 
-  <!-- Quick log dialog -->
+  <!-- Quick log -->
   <dialog id="log-dialog">
     <form id="log-form" method="dialog">
       <header class="dlg-head">
         <h3 id="log-title">Log progress</h3>
-        <button value="cancel" class="ghost icon" type="submit" aria-label="Close">✕</button>
+        <button value="cancel" class="x" type="submit" aria-label="Close">×</button>
       </header>
-      <div id="log-phases" class="log-phases"></div>
-      <label class="full"><span>Note <em class="muted">(optional)</em></span>
-        <textarea name="note" rows="2" maxlength="240" placeholder="What changed since last update?"></textarea>
-      </label>
+      <div class="dlg-body">
+        <div id="log-phases" class="log-phases"></div>
+        <label class="full"><span>Note <em class="muted">(optional)</em></span>
+          <textarea name="note" rows="3" maxlength="240" placeholder="What changed since last update?"></textarea>
+        </label>
+      </div>
       <footer class="dlg-foot">
         <div class="spacer"></div>
-        <button value="cancel" class="ghost">Cancel</button>
-        <button value="save" class="primary">Log update</button>
+        <button value="cancel" class="btn ghost">Cancel</button>
+        <button value="save" class="btn solid">Log update</button>
       </footer>
     </form>
   </dialog>
 
   <input id="import-file" type="file" accept="application/json" hidden />
-
-  <footer class="foot">
-    <p class="muted small mono" id="clock"></p>
-    <p class="muted small">Data stored locally · ⌘E export · ⌘N new · S spotlight · / focus search</p>
-  </footer>
 
   <script src="app.js"></script>
 </body>

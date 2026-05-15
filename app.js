@@ -1,10 +1,10 @@
 /* =============================================================================
-   Studio Progress — client project dashboard
-   Single-file vanilla JS. Data persists in localStorage.
+   Studio Progress — editorial dashboard for client projects
+   Vanilla JS, no build step. Data persists in localStorage.
    ============================================================================= */
 
 const STORAGE_KEY = "studio-progress:v2";
-const LEGACY_KEY = "minml-todo:v1";
+const LEGACY_KEY  = "minml-todo:v1";
 
 const DEFAULT_PHASES = [
   { name: "Discovery",  weight: 10 },
@@ -35,11 +35,11 @@ const SEED_PROJECTS = () => {
       client: "Northwind Coffee", owner: "Sam", priority: "medium",
       status: "active", start: back(14), due: inDays(35),
       phases: mkPhases([100, 60, 10, 0, 0]),
-      notes: [{ date: nowIso(), text: "IA approved. Hero & nav comps ready Wednesday." }],
+      notes: [{ date: nowIso(), text: "IA approved. Hero and nav comps ready Wednesday." }],
       history: {},
     },
     {
-      id: cryptoId(), name: "Annual report (print + digital)",
+      id: cryptoId(), name: "Annual report",
       client: "Helix Bio", owner: "Priya", priority: "high",
       status: "active", start: back(42), due: inDays(-2),
       phases: mkPhases([100, 100, 90, 60, 30]),
@@ -47,7 +47,7 @@ const SEED_PROJECTS = () => {
       history: {},
     },
     {
-      id: cryptoId(), name: "Mobile app onboarding flow",
+      id: cryptoId(), name: "Mobile app onboarding",
       client: "Helix Bio", owner: "Jordan", priority: "medium",
       status: "active", start: back(7), due: inDays(21),
       phases: mkPhases([100, 50, 0, 0, 0]),
@@ -63,7 +63,7 @@ const SEED_PROJECTS = () => {
       history: {},
     },
     {
-      id: cryptoId(), name: "Packaging — limited summer line",
+      id: cryptoId(), name: "Packaging — summer line",
       client: "Lumen Outdoor", owner: "Maya", priority: "medium",
       status: "paused", start: back(20), due: inDays(60),
       phases: mkPhases([100, 40, 0, 0, 0]),
@@ -86,7 +86,7 @@ captureWeeklySnapshot();
 persist();
 
 /* ----------------------------------------------------------------------------
-   Computed helpers
+   Computed
    -------------------------------------------------------------------------- */
 function projectProgress(p) {
   if (!p.phases?.length) return 0;
@@ -150,84 +150,89 @@ function lastNote(p) {
   return p.notes[p.notes.length - 1];
 }
 
+function healthLabel(h) {
+  return {
+    ok: "On track", warn: "At risk", bad: "Off track", critical: "Overdue",
+    done: "Done", paused: "Paused",
+  }[h] ?? h;
+}
+
 /* ----------------------------------------------------------------------------
-   Rendering
+   Render
    -------------------------------------------------------------------------- */
-const $board   = document.getElementById("board");
-const $stats   = document.getElementById("stats");
-const $tabs    = document.getElementById("client-tabs");
-const $week    = document.getElementById("week-label");
+const $board    = document.getElementById("board");
+const $summary  = document.getElementById("summary");
+const $nav      = document.getElementById("client-nav");
+const $weekLbl  = document.getElementById("week-label");
 
 function render() {
   renderWeekLabel();
-  renderStats();
-  renderTabs();
+  renderSummary();
+  renderNav();
   renderBoard();
-  renderClientList();
+  syncDatalist();
+  syncFilterUI();
 }
 
 function renderWeekLabel() {
   const monday = mondayOfWeek(new Date());
   const sunday = addDays(monday, 6);
-  const fmt = (d) => d.toLocaleDateString(undefined, { month: "short", day: "numeric" });
-  $week.textContent = `Week of ${fmt(monday)} – ${fmt(sunday)}`;
+  const fmt = (d) => d.toLocaleDateString(undefined, { month: "long", day: "numeric" });
+  const yr  = sunday.getFullYear();
+  const w   = currentWeekKey().split("-W")[1];
+  $weekLbl.textContent = `Week ${parseInt(w, 10)} of ${yr} · ${fmt(monday)} – ${fmt(sunday)}`;
 }
 
-function renderStats() {
+function renderSummary() {
   const active = state.projects.filter((p) => p.status === "active");
   const counts = {
     active: active.length,
-    ok:      active.filter((p) => projectHealth(p) === "ok").length,
-    warn:    active.filter((p) => projectHealth(p) === "warn").length,
-    bad:     active.filter((p) => ["bad", "critical"].includes(projectHealth(p))).length,
-    dueSoon: active.filter((p) => {
-      const d = daysUntil(p.due);
-      return d != null && d >= 0 && d <= 7;
-    }).length,
-    done: state.projects.filter((p) => p.status === "done").length,
+    onTrack: active.filter((p) => projectHealth(p) === "ok").length,
+    atRisk:  active.filter((p) => projectHealth(p) === "warn").length,
+    offTrack:active.filter((p) => ["bad", "critical"].includes(projectHealth(p))).length,
   };
-  const avg = active.length
-    ? Math.round(active.reduce((s, p) => s + projectProgress(p), 0) / active.length)
-    : 0;
-
-  $stats.innerHTML = `
-    <div class="stat"><p class="label">Active</p><p class="value">${counts.active}</p></div>
-    <div class="stat ok"><p class="label">On track</p><p class="value">${counts.ok}</p></div>
-    <div class="stat warn"><p class="label">At risk</p><p class="value">${counts.warn}</p></div>
-    <div class="stat bad"><p class="label">Off track</p><p class="value">${counts.bad}</p></div>
-    <div class="stat"><p class="label">Due ≤ 7d</p><p class="value">${counts.dueSoon}</p></div>
-    <div class="stat"><p class="label">Avg progress</p><p class="value">${avg}<span class="sub">%</span></p></div>
+  $summary.innerHTML = `
+    <div class="sum-item"><span class="n">${counts.active}</span><span class="l">Active</span></div>
+    <div class="sum-item"><span class="n">${counts.onTrack}</span><span class="l">On track</span></div>
+    <div class="sum-item ${counts.atRisk ? "warn" : ""}"><span class="n">${counts.atRisk}</span><span class="l">At risk</span></div>
+    <div class="sum-item ${counts.offTrack ? "bad" : ""}"><span class="n">${counts.offTrack}</span><span class="l">Off track</span></div>
   `;
 }
 
-function renderTabs() {
+function renderNav() {
   const clients = [...new Set(state.projects.map((p) => p.client).filter(Boolean))].sort();
-  const counts = (c) => state.projects.filter((p) => p.client === c && matchesStatus(p)).length;
-  const allCount = state.projects.filter(matchesStatus).length;
+  const visible = (id) => id === "all"
+    ? state.projects.filter(matchesStatus).length
+    : state.projects.filter((p) => p.client === id && matchesStatus(p)).length;
 
-  const tabs = [
-    { id: "all", label: "All", count: allCount },
-    ...clients.map((c) => ({ id: c, label: c, count: counts(c) })),
+  const items = [
+    { id: "all", label: "All projects" },
+    ...clients.map((c) => ({ id: c, label: c })),
   ];
-  $tabs.innerHTML = tabs.map((t) => `
-    <button class="tab ${state.filters.client === t.id ? "active" : ""}" data-client="${escapeAttr(t.id)}">
-      ${escapeHtml(t.label)} <span class="count">${t.count}</span>
+  $nav.innerHTML = items.map((it) => `
+    <button class="client-link ${state.filters.client === it.id ? "active" : ""}"
+            data-id="${escapeAttr(it.id)}">
+      ${escapeHtml(it.label)} <span class="count">${visible(it.id)}</span>
     </button>
   `).join("");
-
-  $tabs.querySelectorAll(".tab").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      state.filters.client = btn.dataset.client;
+  $nav.querySelectorAll(".client-link").forEach((b) => {
+    b.addEventListener("click", () => {
+      state.filters.client = b.dataset.id;
       persist(); render();
     });
   });
 }
 
-function renderClientList() {
+function syncDatalist() {
   const list = document.getElementById("client-list");
   if (!list) return;
   const clients = [...new Set(state.projects.map((p) => p.client).filter(Boolean))].sort();
   list.innerHTML = clients.map((c) => `<option value="${escapeAttr(c)}">`).join("");
+}
+
+function syncFilterUI() {
+  document.getElementById("sort").value = state.filters.sort;
+  document.getElementById("status-filter").value = state.filters.status;
 }
 
 function matchesStatus(p) {
@@ -244,16 +249,15 @@ function matchesFilters(p) {
 
 function sortProjects(arr) {
   const f = state.filters.sort;
-  const arr2 = [...arr];
   const healthRank = { critical: 0, bad: 1, warn: 2, ok: 3, paused: 4, done: 5 };
   const get = {
-    due:     (p) => p.due ? new Date(p.due).getTime() : Infinity,
-    health:  (p) => healthRank[projectHealth(p)] ?? 9,
-    progress:(p) => -projectProgress(p),
-    updated: (p) => -(lastNote(p)?.date ? new Date(lastNote(p).date).getTime() : 0),
-    name:    (p) => p.name.toLowerCase(),
+    due:      (p) => p.due ? new Date(p.due).getTime() : Infinity,
+    health:   (p) => healthRank[projectHealth(p)] ?? 9,
+    progress: (p) => -projectProgress(p),
+    updated:  (p) => -(lastNote(p)?.date ? new Date(lastNote(p).date).getTime() : 0),
+    name:     (p) => p.name.toLowerCase(),
   }[f] ?? ((p) => p.name.toLowerCase());
-  return arr2.sort((a, b) => {
+  return [...arr].sort((a, b) => {
     const av = get(a), bv = get(b);
     if (av < bv) return -1;
     if (av > bv) return 1;
@@ -268,13 +272,13 @@ function renderBoard() {
   if (visible.length === 0) {
     $board.innerHTML = `
       <div class="empty">
-        <h3>Nothing here yet</h3>
-        <p>Add a project, or change the filters above.</p>
+        <p class="title">Nothing to show</p>
+        <p>Add a project or change the filters above.</p>
       </div>`;
     return;
   }
 
-  // When viewing all clients, group by client; otherwise flat list.
+  // Group by client only when viewing all
   if (state.filters.client === "all") {
     const grouped = new Map();
     for (const p of visible) {
@@ -283,136 +287,112 @@ function renderBoard() {
       grouped.get(k).push(p);
     }
     for (const [client, projects] of grouped) {
-      const group = document.createElement("section");
-      group.className = "client-group";
-      const avg = Math.round(projects.reduce((s, p) => s + projectProgress(p), 0) / projects.length);
-      group.innerHTML = `
-        <div class="client-group-head">
-          <h3>${escapeHtml(client)}</h3>
-          <span class="meta">${projects.length} project${projects.length === 1 ? "" : "s"} · ${avg}% avg</span>
-        </div>
-        <div class="client-group-cards"></div>`;
-      const cards = group.querySelector(".client-group-cards");
-      for (const p of projects) cards.appendChild(renderCard(p));
-      $board.appendChild(group);
+      $board.appendChild(renderGroup(client, projects));
     }
   } else {
-    for (const p of visible) $board.appendChild(renderCard(p));
+    $board.appendChild(renderGroup(state.filters.client, visible, { hideHead: true }));
   }
 }
 
-function renderCard(p) {
-  const tpl = document.getElementById("card-tpl");
-  const node = tpl.content.cloneNode(true);
-  const article = node.querySelector(".card");
-  article.dataset.id = p.id;
+function renderGroup(client, projects, opts = {}) {
+  const group = document.createElement("section");
+  group.className = "group";
+  const avg = Math.round(projects.reduce((s, p) => s + projectProgress(p), 0) / projects.length);
+
+  if (!opts.hideHead) {
+    const head = document.createElement("div");
+    head.className = "group-head";
+    head.innerHTML = `
+      <h2 class="name">${escapeHtml(client)}</h2>
+      <span class="meta">${projects.length} · ${avg}% avg</span>
+      <span class="flex"></span>
+    `;
+    group.appendChild(head);
+  }
+
+  const rows = document.createElement("div");
+  rows.className = "group-rows";
+  for (const p of projects) rows.appendChild(renderRow(p));
+  group.appendChild(rows);
+  return group;
+}
+
+function renderRow(p) {
+  const row = document.createElement("article");
+  row.className = "row";
+  row.tabIndex = 0;
+  row.dataset.id = p.id;
 
   const health = projectHealth(p);
-  article.classList.add(`health-${health}`);
+  row.classList.add(`h-${health}`);
+  if (p.status === "done") row.classList.add("done");
 
-  // Tags
-  const clientPill = node.querySelector(".client-pill");
-  clientPill.textContent = p.client || "Internal";
-
-  const priPill = node.querySelector(".priority-pill");
-  if (p.priority && p.priority !== "medium") {
-    priPill.hidden = false;
-    priPill.textContent = p.priority;
-    priPill.classList.add(p.priority);
-  } else if (p.priority === "medium") {
-    priPill.hidden = false;
-    priPill.textContent = "med";
-    priPill.classList.add("medium");
-  }
-
-  // Due
-  const dueNum = node.querySelector(".due-num");
-  const dueLabel = node.querySelector(".due-label");
-  const d = daysUntil(p.due);
-  if (d == null) {
-    dueNum.textContent = "—";
-    dueLabel.textContent = "no due date";
-  } else if (d < 0) {
-    dueNum.textContent = `${Math.abs(d)}d`;
-    dueNum.classList.add("overdue");
-    dueLabel.textContent = "overdue";
-  } else if (d === 0) {
-    dueNum.textContent = "today";
-    dueNum.classList.add("soon");
-    dueLabel.textContent = "due";
-  } else {
-    dueNum.textContent = `${d}d`;
-    if (d <= 7) dueNum.classList.add("soon");
-    dueLabel.textContent = "to go";
-  }
-
-  // Title & sub
-  node.querySelector(".card-title").textContent = p.name;
+  const pct = projectProgress(p);
+  const expected = expectedProgressPct(p);
   const phase = activePhase(p);
+  const note = lastNote(p);
+  const delta = weekProgressDelta(p);
+  const d = daysUntil(p.due);
+
+  // Sub line: owner · phase · "note snippet"
   const subBits = [];
-  if (p.owner) subBits.push(p.owner);
-  if (phase && p.status === "active") subBits.push(`${phase.name}`);
+  if (p.owner) subBits.push(escapeHtml(p.owner));
+  if (phase && p.status === "active") subBits.push(escapeHtml(phase.name));
   if (p.status === "paused") subBits.push("Paused");
   if (p.status === "done") subBits.push("Completed");
-  node.querySelector(".card-sub").textContent = subBits.join(" · ");
+  const noteSnip = note ? `<span class="note-snip">${escapeHtml(truncate(note.text, 60))}</span>` : "";
 
-  // Main progress
-  const pct = projectProgress(p);
-  node.querySelector(".fill").style.width = `${pct}%`;
-  node.querySelector(".pct").textContent = `${pct}%`;
+  const subHtml = subBits.join('<span class="sep">·</span>') +
+                  (noteSnip ? `<span class="sep">·</span>${noteSnip}` : "");
 
-  const expected = expectedProgressPct(p);
-  const pace = node.querySelector(".pace-marker");
-  if (expected != null && p.status === "active") {
-    pace.style.left = `${expected}%`;
-  } else {
-    pace.style.display = "none";
-  }
-
-  const delta = weekProgressDelta(p);
-  const dEl = node.querySelector(".delta");
-  if (delta > 0) { dEl.textContent = `▲ +${delta} this week`; dEl.classList.add("up"); }
-  else if (delta < 0) { dEl.textContent = `▼ ${delta} this week`; dEl.classList.add("down"); }
-  else { dEl.textContent = "— no change this week"; dEl.classList.add("flat"); }
-
-  // Phase segments
-  const phasesEl = node.querySelector(".phases");
-  phasesEl.innerHTML = "";
-  for (const ph of (p.phases || [])) {
-    const seg = document.createElement("div");
-    seg.className = "phase-seg";
+  // Phase strip
+  const phasesHtml = (p.phases || []).map((ph) => {
     const prog = clamp(ph.progress || 0, 0, 100);
-    if (prog >= 100) seg.classList.add("done");
-    else if (prog > 0) seg.classList.add("active");
-    else seg.classList.add("future");
-    seg.style.flex = String(ph.weight || 1);
-    seg.innerHTML = `<div class="seg-fill" style="width:${prog}%"></div>
-                     <div class="seg-tip">${escapeHtml(ph.name)} · ${prog}%</div>`;
-    phasesEl.appendChild(seg);
+    return `<span class="phase-seg" style="flex:${ph.weight || 1}">
+              <i style="width:${prog}%"></i>
+            </span>`;
+  }).join("");
+
+  // Due
+  let dueClass = "", dueNum = "—", dueLabel = "no due";
+  if (d != null) {
+    if (d < 0) { dueClass = "overdue"; dueNum = `−${Math.abs(d)}d`; dueLabel = "overdue"; }
+    else if (d === 0) { dueClass = "soon"; dueNum = "today"; dueLabel = "due"; }
+    else { dueNum = `${d}d`; dueLabel = "to go"; if (d <= 7) dueClass = "soon"; }
   }
 
-  // Latest note
-  const note = lastNote(p);
-  node.querySelector(".note-text").textContent = note?.text ?? "";
-  node.querySelector(".note-when").textContent = note ? relativeTime(note.date) : "";
+  // Delta
+  let deltaHtml = "";
+  if (delta > 0) deltaHtml = `<span class="delta up mono">+${delta} this week</span>`;
+  else if (delta < 0) deltaHtml = `<span class="delta down mono">${delta} this week</span>`;
+  else deltaHtml = `<span class="delta mono">no change this week</span>`;
 
-  // Actions
-  node.querySelector(".quick-log").addEventListener("click", (e) => {
-    e.stopPropagation();
-    openLogDialog(p.id);
-  });
-  node.querySelector(".open-detail").addEventListener("click", (e) => {
-    e.stopPropagation();
-    openEditDialog(p.id);
-  });
+  row.innerHTML = `
+    <span class="dot" aria-hidden="true"></span>
+    <div class="head">
+      <h3 class="title">${escapeHtml(p.name)}</h3>
+      <p class="sub">${subHtml}</p>
+    </div>
+    <div class="progress">
+      <div class="track">
+        <div class="fill" style="width:${pct}%"></div>
+        ${expected != null && p.status === "active"
+          ? `<span class="pace" style="left:${expected}%" title="Expected by today"></span>`
+          : ""}
+      </div>
+      <div class="phases" aria-label="Phases">${phasesHtml}</div>
+      ${deltaHtml}
+    </div>
+    <div class="pct">${pct}<span class="unit">%</span></div>
+    <div class="due ${dueClass}">${dueNum}<span class="label">${dueLabel}</span></div>
+  `;
 
-  article.addEventListener("click", () => openLogDialog(p.id));
-  article.addEventListener("keydown", (e) => {
+  row.addEventListener("click", () => openLogDialog(p.id));
+  row.addEventListener("keydown", (e) => {
     if (e.key === "Enter") openEditDialog(p.id);
-    if (e.key.toLowerCase() === "l") openLogDialog(p.id);
+    if (e.key.toLowerCase() === "l") { e.preventDefault(); openLogDialog(p.id); }
   });
-
-  return article;
+  return row;
 }
 
 /* ----------------------------------------------------------------------------
@@ -429,15 +409,14 @@ function openEditDialog(id) {
   document.getElementById("delete-btn").hidden = !p;
 
   $editForm.reset();
-  $editForm.name.value = p?.name ?? "";
-  $editForm.client.value = p?.client ?? "";
-  $editForm.owner.value = p?.owner ?? "";
+  $editForm.name.value     = p?.name ?? "";
+  $editForm.client.value   = p?.client ?? "";
+  $editForm.owner.value    = p?.owner ?? "";
   $editForm.priority.value = p?.priority ?? "medium";
-  $editForm.start.value = p?.start ?? "";
-  $editForm.due.value = p?.due ?? "";
-  $editForm.status.value = p?.status ?? "active";
+  $editForm.start.value    = p?.start ?? "";
+  $editForm.due.value      = p?.due ?? "";
+  $editForm.status.value   = p?.status ?? "active";
 
-  // Phases
   const phases = p?.phases ?? DEFAULT_PHASES.map((ph) => ({
     id: cryptoId(), name: ph.name, weight: ph.weight, progress: 0,
   }));
@@ -450,36 +429,26 @@ function openEditDialog(id) {
 function renderPhaseEditor(phases) {
   const list = document.getElementById("phase-list");
   list.innerHTML = "";
-  for (const ph of phases) {
-    const row = document.createElement("li");
-    row.className = "phase-row";
-    row.dataset.id = ph.id;
-    row.innerHTML = `
-      <input type="text" class="ph-name" value="${escapeAttr(ph.name)}" placeholder="Phase name" />
-      <input type="number" class="ph-weight" value="${ph.weight}" min="1" max="100" title="Weight" />
-      <input type="number" class="ph-progress" value="${ph.progress}" min="0" max="100" step="5" title="Progress %" />
-      <button type="button" class="rm" aria-label="Remove phase">✕</button>
-    `;
-    row.querySelector(".rm").addEventListener("click", () => {
-      row.remove();
-    });
-    list.appendChild(row);
-  }
+  for (const ph of phases) list.appendChild(buildPhaseRow(ph));
+}
+
+function buildPhaseRow(ph) {
+  const row = document.createElement("li");
+  row.className = "phase-row";
+  row.dataset.id = ph.id;
+  row.innerHTML = `
+    <input type="text" class="ph-name" value="${escapeAttr(ph.name)}" placeholder="Phase name" />
+    <input type="number" class="ph-weight" value="${ph.weight}" min="1" max="100" title="Weight" />
+    <input type="number" class="ph-progress" value="${ph.progress}" min="0" max="100" step="5" title="Progress %" />
+    <button type="button" class="rm" aria-label="Remove phase">×</button>
+  `;
+  row.querySelector(".rm").addEventListener("click", () => row.remove());
+  return row;
 }
 
 document.getElementById("add-phase").addEventListener("click", () => {
-  const list = document.getElementById("phase-list");
-  const row = document.createElement("li");
-  row.className = "phase-row";
-  row.dataset.id = cryptoId();
-  row.innerHTML = `
-    <input type="text" class="ph-name" placeholder="Phase name" />
-    <input type="number" class="ph-weight" value="20" min="1" max="100" title="Weight" />
-    <input type="number" class="ph-progress" value="0" min="0" max="100" step="5" title="Progress %" />
-    <button type="button" class="rm" aria-label="Remove phase">✕</button>
-  `;
-  row.querySelector(".rm").addEventListener("click", () => row.remove());
-  list.appendChild(row);
+  const row = buildPhaseRow({ id: cryptoId(), name: "", weight: 20, progress: 0 });
+  document.getElementById("phase-list").appendChild(row);
   row.querySelector(".ph-name").focus();
 });
 
@@ -541,7 +510,7 @@ function openLogDialog(id) {
   const p = state.projects.find((x) => x.id === id);
   if (!p) return;
   loggingId = id;
-  document.getElementById("log-title").textContent = `Log progress · ${p.name}`;
+  document.getElementById("log-title").textContent = `Log progress — ${p.name}`;
   const wrap = document.getElementById("log-phases");
   wrap.innerHTML = "";
   for (const ph of p.phases) {
@@ -550,7 +519,7 @@ function openLogDialog(id) {
     row.dataset.id = ph.id;
     row.innerHTML = `
       <span class="lp-name">${escapeHtml(ph.name)}</span>
-      <span class="lp-val mono"><span class="lp-cur">${ph.progress}</span>%</span>
+      <span class="lp-val"><span class="lp-cur">${ph.progress}</span>%</span>
       <input type="range" min="0" max="100" step="5" value="${ph.progress}" />
     `;
     const cur = row.querySelector(".lp-cur");
@@ -583,25 +552,21 @@ $logForm.addEventListener("submit", (e) => {
     p.notes.push({ date: nowIso(), text: noteText });
   }
 
-  // Auto-mark done if everything's at 100
-  if (projectProgress(p) >= 100 && p.status === "active") {
-    p.status = "done";
-  } else if (p.status === "done" && projectProgress(p) < 100) {
-    p.status = "active";
-  }
+  if (projectProgress(p) >= 100 && p.status === "active") p.status = "done";
+  else if (p.status === "done" && projectProgress(p) < 100) p.status = "active";
 
   loggingId = null;
   persist(); render();
 });
 
 /* ----------------------------------------------------------------------------
-   Spotlight mode
+   Spotlight
    -------------------------------------------------------------------------- */
 const $spot = document.getElementById("spotlight");
 let spotIndex = 0;
 let spotTimer = null;
 let spotRailTimer = null;
-const SPOT_INTERVAL_MS = 15000;
+const SPOT_INTERVAL_MS = 16000;
 
 function openSpotlight() {
   if (state.projects.length === 0) return;
@@ -613,7 +578,8 @@ function openSpotlight() {
 
 function closeSpotlight() {
   $spot.hidden = true;
-  clearInterval(spotTimer); spotTimer = null;
+  $spot.classList.remove("h-ok", "h-warn", "h-bad", "h-critical", "h-done", "h-paused");
+  clearInterval(spotTimer);     spotTimer = null;
   clearInterval(spotRailTimer); spotRailTimer = null;
 }
 
@@ -623,7 +589,7 @@ function scheduleSpotTick() {
   spotRailTimer = setInterval(() => {
     const pct = ((Date.now() - t0) / SPOT_INTERVAL_MS) * 100;
     document.getElementById("spot-rail-fill").style.width = `${Math.min(pct, 100)}%`;
-  }, 100);
+  }, 120);
   spotTimer = setInterval(() => {
     t0 = Date.now();
     const items = spotlightItems();
@@ -634,7 +600,6 @@ function scheduleSpotTick() {
 }
 
 function spotlightItems() {
-  // Prioritise active projects, sort by health then due date.
   const healthRank = { critical: 0, bad: 1, warn: 2, ok: 3, done: 4, paused: 5 };
   return state.projects
     .filter((p) => p.status !== "paused")
@@ -652,21 +617,26 @@ function renderSpotlight() {
   const items = spotlightItems();
   if (items.length === 0) { closeSpotlight(); return; }
   const p = items[spotIndex % items.length];
+
+  $spot.classList.remove("h-ok", "h-warn", "h-bad", "h-critical", "h-done", "h-paused");
+  $spot.classList.add(`h-${projectHealth(p)}`);
+
   $spot.querySelector(".spot-client").textContent = (p.client || "Internal").toUpperCase();
   $spot.querySelector(".spot-title").textContent = p.name;
+
   const phase = activePhase(p);
   const subBits = [];
   if (p.owner) subBits.push(p.owner);
-  if (phase) subBits.push(phase.name);
+  if (phase) subBits.push(`${phase.name} phase`);
   $spot.querySelector(".spot-sub").textContent = subBits.join(" · ");
 
   const pct = projectProgress(p);
-  $spot.querySelector(".fill").style.width = `${pct}%`;
-  $spot.querySelector(".spot-pct").textContent = `${pct}%`;
+  $spot.querySelector(".spot-num").innerHTML = `${pct}<span class="unit">%</span>`;
+  $spot.querySelector(".spot-fill").style.width = `${pct}%`;
 
   const expected = expectedProgressPct(p);
-  const pace = $spot.querySelector(".pace-marker");
-  if (expected != null) {
+  const pace = $spot.querySelector(".spot-pace");
+  if (expected != null && p.status === "active") {
     pace.style.display = "";
     pace.style.left = `${expected}%`;
   } else {
@@ -676,39 +646,45 @@ function renderSpotlight() {
   const delta = weekProgressDelta(p);
   const dEl = $spot.querySelector(".spot-delta");
   dEl.className = "spot-delta mono";
-  if (delta > 0) { dEl.textContent = `▲ +${delta} this week`; dEl.classList.add("up"); }
-  else if (delta < 0) { dEl.textContent = `▼ ${delta} this week`; dEl.classList.add("down"); }
-  else { dEl.textContent = "no change this week"; }
+  if (delta > 0)      { dEl.textContent = `+${delta} this week`; dEl.classList.add("up"); }
+  else if (delta < 0) { dEl.textContent = `${delta} this week`;  dEl.classList.add("down"); }
+  else                { dEl.textContent = "no change this week"; }
 
   const phasesWrap = $spot.querySelector(".spot-phases");
   phasesWrap.innerHTML = "";
   for (const ph of p.phases) {
+    const prog = clamp(ph.progress || 0, 0, 100);
     const el = document.createElement("div");
-    el.className = "spot-phase" + ((ph.progress ?? 0) >= 100 ? " done" : "");
+    el.className = "spot-phase" + (prog >= 100 ? " done" : "");
     el.innerHTML = `
       <p class="nm">${escapeHtml(ph.name)}</p>
-      <p class="vl">${clamp(ph.progress || 0, 0, 100)}%</p>
-      <div class="bar"><i style="width:${clamp(ph.progress || 0, 0, 100)}%"></i></div>
+      <p class="vl">${prog}%</p>
+      <div class="bar"><i style="width:${prog}%"></i></div>
     `;
     phasesWrap.appendChild(el);
   }
 
   const d = daysUntil(p.due);
   const dueText = p.due
-    ? (d < 0 ? `${Math.abs(d)} days overdue` : d === 0 ? "today" : `in ${d} days`)
-    : "no due date";
+    ? (d < 0 ? `${Math.abs(d)} days overdue` : d === 0 ? "Today" : `in ${d} days`)
+    : "—";
   $spot.querySelector(".spot-due").textContent = dueText;
   $spot.querySelector(".spot-health").textContent = healthLabel(projectHealth(p));
   $spot.querySelector(".spot-owner").textContent = p.owner || "—";
+
   const note = lastNote(p);
-  $spot.querySelector(".spot-note").textContent = note?.text ?? "No updates yet.";
+  const noteP = $spot.querySelector(".spot-note p");
+  const noteCite = $spot.querySelector(".spot-note cite");
+  if (note) {
+    noteP.textContent = `“${note.text}”`;
+    noteCite.textContent = relativeTime(note.date);
+  } else {
+    noteP.textContent = "No updates logged yet.";
+    noteCite.textContent = "";
+  }
 
-  $spot.classList.add(`health-${projectHealth(p)}`);
-}
-
-function healthLabel(h) {
-  return { ok: "On track", warn: "At risk", bad: "Off track", critical: "Overdue",
-           done: "Done", paused: "Paused" }[h] ?? h;
+  $spot.querySelector(".spot-index").textContent =
+    `${(spotIndex % items.length) + 1} / ${items.length}`;
 }
 
 /* ----------------------------------------------------------------------------
@@ -727,13 +703,6 @@ document.getElementById("status-filter").addEventListener("change", (e) => {
   persist(); render();
 });
 
-// Sync select values on render
-const syncFilterUI = () => {
-  document.getElementById("sort").value = state.filters.sort;
-  document.getElementById("status-filter").value = state.filters.status;
-};
-
-// Menu
 const $menuBtn = document.getElementById("menu-btn");
 const $menu = document.getElementById("menu");
 $menuBtn.addEventListener("click", (e) => {
@@ -770,7 +739,7 @@ document.getElementById("import-file").addEventListener("change", async (e) => {
   try {
     const text = await file.text();
     const data = JSON.parse(text);
-    if (!data.projects) throw new Error("missing projects");
+    if (!Array.isArray(data.projects)) throw new Error("missing projects array");
     state = { projects: data.projects, filters: state.filters };
     persist(); render();
   } catch (err) {
@@ -790,25 +759,27 @@ function exportJson() {
   URL.revokeObjectURL(url);
 }
 
-// Keyboard shortcuts
+// Keyboard
 document.addEventListener("keydown", (e) => {
   const inField = ["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement?.tagName);
-  if (e.key === "Escape" && !$spot.hidden) closeSpotlight();
+  if (e.key === "Escape" && !$spot.hidden) { closeSpotlight(); return; }
   if (inField) return;
-  if (e.key === "s" || e.key === "S") { if ($spot.hidden) openSpotlight(); else closeSpotlight(); }
-  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "n") { e.preventDefault(); openEditDialog(null); }
-  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "e") { e.preventDefault(); exportJson(); }
+  const k = e.key.toLowerCase();
+  if (k === "s") { if ($spot.hidden) openSpotlight(); else closeSpotlight(); }
+  if (k === "n" && !$editDlg.open) { e.preventDefault(); openEditDialog(null); }
+  if ((e.metaKey || e.ctrlKey) && k === "e") { e.preventDefault(); exportJson(); }
 });
 
 /* ----------------------------------------------------------------------------
-   Clock + weekly snapshot loop
+   Clock + weekly snapshot
    -------------------------------------------------------------------------- */
 function startClock() {
   const el = document.getElementById("clock");
   const tick = () => {
     const now = new Date();
     el.textContent = now.toLocaleString(undefined, {
-      weekday: "long", hour: "2-digit", minute: "2-digit",
+      weekday: "long", month: "long", day: "numeric",
+      hour: "2-digit", minute: "2-digit",
     });
     if (currentWeekKey() !== snapshotKey) {
       captureWeeklySnapshot();
@@ -839,7 +810,6 @@ function load() {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (raw) return JSON.parse(raw);
-    // Migrate from v1 if present
     const legacy = localStorage.getItem(LEGACY_KEY);
     if (legacy) {
       const old = JSON.parse(legacy);
@@ -896,12 +866,16 @@ function relativeTime(iso) {
   if (m < 60) return `${m}m ago`;
   const h = Math.round(m / 60);
   if (h < 24) return `${h}h ago`;
-  const d = Math.round(h / 24);
-  if (d < 14) return `${d}d ago`;
+  const dd = Math.round(h / 24);
+  if (dd < 14) return `${dd}d ago`;
   return new Date(iso).toLocaleDateString(undefined, { month: "short", day: "numeric" });
 }
+function truncate(s, n) {
+  if (!s) return "";
+  return s.length > n ? s.slice(0, n - 1).trimEnd() + "…" : s;
+}
 function escapeHtml(s) {
-  return String(s).replace(/[&<>"']/g, (c) => ({
+  return String(s ?? "").replace(/[&<>"']/g, (c) => ({
     "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
   }[c]));
 }
@@ -910,6 +884,5 @@ function escapeAttr(s) { return escapeHtml(s); }
 /* ----------------------------------------------------------------------------
    Boot
    -------------------------------------------------------------------------- */
-syncFilterUI();
 render();
 startClock();
