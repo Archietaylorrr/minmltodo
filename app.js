@@ -272,8 +272,8 @@ function renderBoard() {
   if (visible.length === 0) {
     $board.innerHTML = `
       <div class="empty">
-        <p class="title">Nothing to show</p>
-        <p>Add a project or change the filters above.</p>
+        <p class="title-big">Nothing to show</p>
+        <p>Add a project, or change the filters above.</p>
       </div>`;
     return;
   }
@@ -334,16 +334,21 @@ function renderRow(p) {
   const delta = weekProgressDelta(p);
   const d = daysUntil(p.due);
 
-  // Sub line: owner · phase · "note snippet"
-  const subBits = [];
-  if (p.owner) subBits.push(escapeHtml(p.owner));
-  if (phase && p.status === "active") subBits.push(escapeHtml(phase.name));
-  if (p.status === "paused") subBits.push("Paused");
-  if (p.status === "done") subBits.push("Completed");
-  const noteSnip = note ? `<span class="note-snip">${escapeHtml(truncate(note.text, 60))}</span>` : "";
+  // Sub line: owner · [phase chip] then note snippet on its own row
+  const parts = [];
+  if (p.owner) parts.push(`<span class="owner">${escapeHtml(p.owner)}</span>`);
+  if (phase && p.status === "active") {
+    parts.push(`<span class="chip">${escapeHtml(phase.name)}</span>`);
+  } else if (p.status === "paused") {
+    parts.push(`<span class="chip">Paused</span>`);
+  } else if (p.status === "done") {
+    parts.push(`<span class="chip">Completed</span>`);
+  }
+  const noteSnip = note
+    ? `<span class="note-snip">“${escapeHtml(truncate(note.text, 80))}” · ${escapeHtml(relativeTime(note.date))}</span>`
+    : "";
 
-  const subHtml = subBits.join('<span class="sep">·</span>') +
-                  (noteSnip ? `<span class="sep">·</span>${noteSnip}` : "");
+  const subHtml = parts.join('<span class="sep">·</span>') + noteSnip;
 
   // Phase strip
   const phasesHtml = (p.phases || []).map((ph) => {
@@ -389,7 +394,8 @@ function renderRow(p) {
 
   row.addEventListener("click", () => openLogDialog(p.id));
   row.addEventListener("keydown", (e) => {
-    if (e.key === "Enter") openEditDialog(p.id);
+    if (e.key === "Enter") { e.preventDefault(); openLogDialog(p.id); }
+    if (e.key.toLowerCase() === "e") { e.preventDefault(); openEditDialog(p.id); }
     if (e.key.toLowerCase() === "l") { e.preventDefault(); openLogDialog(p.id); }
   });
   return row;
@@ -530,7 +536,15 @@ function openLogDialog(id) {
   }
   $logForm.note.value = "";
   $logDlg.showModal();
+  setTimeout(() => wrap.querySelector("input[type=range]")?.focus(), 0);
 }
+
+document.getElementById("log-to-edit").addEventListener("click", () => {
+  const id = loggingId;
+  $logDlg.close();
+  loggingId = null;
+  if (id) openEditDialog(id);
+});
 
 $logForm.addEventListener("submit", (e) => {
   const action = e.submitter?.value;
@@ -571,6 +585,8 @@ const SPOT_INTERVAL_MS = 16000;
 function openSpotlight() {
   if (state.projects.length === 0) return;
   $spot.hidden = false;
+  $spot.classList.add("opening");
+  setTimeout(() => $spot.classList.remove("opening"), 320);
   spotIndex = 0;
   renderSpotlight();
   scheduleSpotTick();
@@ -578,7 +594,7 @@ function openSpotlight() {
 
 function closeSpotlight() {
   $spot.hidden = true;
-  $spot.classList.remove("h-ok", "h-warn", "h-bad", "h-critical", "h-done", "h-paused");
+  $spot.classList.remove("opening", "h-ok", "h-warn", "h-bad", "h-critical", "h-done", "h-paused");
   clearInterval(spotTimer);     spotTimer = null;
   clearInterval(spotRailTimer); spotRailTimer = null;
 }

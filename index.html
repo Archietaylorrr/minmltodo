@@ -63,7 +63,7 @@
 
     <footer class="colophon">
       <p id="clock" class="mono small muted"></p>
-      <p class="small muted">Data stays on this device · <kbd>S</kbd> spotlight · <kbd>N</kbd> new · <kbd>L</kbd> log on focused row</p>
+      <p class="small muted">Data stays on this device · <kbd>S</kbd> spotlight · <kbd>N</kbd> new · <kbd>↵</kbd> log progress · <kbd>E</kbd> edit details</p>
     </footer>
   </div>
 
@@ -169,7 +169,10 @@
     <form id="log-form" method="dialog">
       <header class="dlg-head">
         <h3 id="log-title">Log progress</h3>
-        <button value="cancel" class="x" type="submit" aria-label="Close">×</button>
+        <div class="dlg-head-actions">
+          <button type="button" id="log-to-edit" class="btn ghost small">Edit details</button>
+          <button value="cancel" class="x" type="submit" aria-label="Close">×</button>
+        </div>
       </header>
       <div class="dlg-body">
         <div id="log-phases" class="log-phases"></div>
